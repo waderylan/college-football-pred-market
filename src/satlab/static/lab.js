@@ -338,13 +338,55 @@
   });
 
   function games() {
+    const years = meta.seasons.slice().sort((a,b)=>b-a);
+    const season = comparison?.season ?? (years.includes(2025)?2025:years[0]);
     $("#games").innerHTML = '<div id="comparison"></div>' +
-      `<div id="gamePicker" class="row filters"><div id="matchPicker"></div><button id="browse">All games ▾</button></div>
+      `<div id="welcome">
+      <div class="welcomeBanner">
+        <svg viewBox="0 0 420 240" aria-hidden="true">
+          <defs><pattern id="yardGrid" width="100" height="260" patternUnits="userSpaceOnUse">
+            <path d="M0 0V260M50 0V260" stroke="white" stroke-width="2" opacity=".28"/>
+            <path d="M0 68H100M0 190H100" stroke="white" stroke-width="10" stroke-dasharray="1 9" opacity=".65"/>
+          </pattern></defs>
+          <g transform="translate(35 -10) skewX(-14)"><rect width="500" height="260" fill="url(#yardGrid)"/>
+          <g fill="#ffffff88" font-size="40" font-weight="900" text-anchor="middle">
+          <text x="100" y="236">40</text><text x="200" y="236">50</text><text x="300" y="236">40</text></g>
+          <g stroke="#fff" stroke-width="4" fill="none"><circle cx="100" cy="126" r="11"/>
+          <circle cx="100" cy="166" r="11"/><circle cx="100" cy="91" r="11"/>
+          <path d="M148 80l20 20m0 -20-20 20M191 145l20 20m0-20-20 20M272 111l20 20m0-20-20 20"/></g>
+          <path d="M116 126h100q12 0 20 -10l63 -78" stroke="#ffac51" stroke-width="5" fill="none" stroke-dasharray="10 6"/>
+          <path d="M278 40l28 -11 -5 30z" fill="#ffac51"/></g>
+        </svg>
+        <div><b>COLLEGE FOOTBALL</b><h1>Choose a game</h1>
+        <p>Explore play-by-play, final scores and model win chances.</p></div>
+      </div>
+      <div class="finder"><div id="scheduleFilters">
+        <div class="searchControls">${select("gameYear","Season",years,season)}
+          <div id="homeOptions"></div><div id="awayOptions"></div>
+          <label class="query">School or matchup<input id="gameSearch" type="search" autocomplete="off" placeholder="Type one or both school names"></label>
+          <button class="primary" id="allGames">All games →</button>
+        </div>
+        <div class="row gameOptions">
+          <label><input id="playsOnly" type="checkbox"> Play-by-play only</label>
+          <label><input id="neutralOnly" type="checkbox"> Neutral sites</label>
+          <button id="resetSearch" class="right">Reset</button>
+        </div>
+      </div>
+      <div id="searchNote" role="status"></div><div id="matches"></div></div></div>
+      <div id="gamePicker" class="row filters" hidden><button id="backGames">← Choose a game</button><div id="matchPicker"></div><button id="browse">Change game ▾</button></div>
       <div id="replay"></div><dialog id="scores"><form method="dialog"><button>Close ×</button></form><h2>All games</h2>
-      <div id="scheduleFilters" class="row filters">${select("gameYear","Season",meta.seasons.slice().reverse(),meta.seasons.includes(2025)?2025:Math.max(...meta.seasons))}
-      ${teamFilter("gameTeam")}</div><div id="schedule"></div></dialog>
+      <div id="dialogFilters"></div><div id="schedule"></div></dialog>
       <div id="game"></div>`;
-    $("#browse").onclick = ()=>$("#scores").showModal();
+    // Move the same inputs between surfaces so selection and search always agree.
+    $("#allGames").onclick = $("#browse").onclick = ()=>{
+      $("#dialogFilters").append($("#scheduleFilters"));
+      $("#scores").showModal();
+    };
+    $("#scores").onclose = ()=>$("#welcome .finder").prepend($("#scheduleFilters"));
+    $("#backGames").onclick = ()=>{
+      welcome();
+      $("#gameSearch").focus();
+    };
     if (comparison) {
       $("#gameYear").value = comparison.season;
       $("#gameYear").disabled = true;
@@ -355,48 +397,92 @@
         comparison = null;
         $("#comparison").innerHTML = "";
         $("#gameYear").disabled = false;
+        welcome();
         refresh();
       };
     }
-    let schedule, chosenID;
-    function refresh() {
+    let schedule, page = 0, request = 0;
+    function welcome() {
+      $("#welcome").hidden = false;
+      $("#gamePicker").hidden = true;
       for (const id of ["#game","#replay"]) {
         pending.delete(id);
         $(id).innerHTML = "";
       }
-      const team = $("#gameTeam").value;
-      $("#matchPicker").innerHTML = loading;
-      load("#schedule","games",{team,season:$("#gameYear").value,...comparison?.params},list => {
-        schedule = list;
-        const finished = list.filter(g => g.home_score != null && g.away_score != null);
-        const margin = g => (g.home_score-g.away_score)*(String(g.home_id)===team?1:-1);
-        const record = team ? " · "+finished.filter(g=>margin(g)>0).length+" wins · "+
-          finished.filter(g=>margin(g)<0).length+" losses" : "";
-        return `<h2>${fmt(list.length)} games${record}</h2>` +
-          table(["Kickoff","Away at home","Score","Neutral","Plays","Drives","NCAA confirmed"],list.map(g =>
-            [kickoff(g.kickoff),`<button data-game="${esc(g.game_id)}">▶ ${esc(g.away)} at ${esc(g.home)}</button>`,
-              `<strong>${fmt(g.away_score)} – ${fmt(g.home_score)}</strong>`,g.neutral?"Yes":"No",fmt(g.plays),fmt(g.drives),g.ncaa_confirmed?"Yes":"No"]));
-      }).then(list=>{
-        if (!list) {
-          if (!$("#schedule [role=alert]")) return;
-          $("#matchPicker").innerHTML = $("#schedule").innerHTML;
-          return;
-        }
-        if (!list.length) {
-          $("#matchPicker").innerHTML = "<p>No games for these filters.</p>";
-          return;
-        }
-        const match = list.find(g=>g.game_id===chosenID) || list.find(g=>g.game_id===401752665)
-          || list.find(g=>g.plays>0) || list[0];
-        $("#matchPicker").innerHTML = select("match","Game",list.map((_,i)=>i),list.indexOf(match),i=>{
-          const g = list[i];
-          return g.away+" at "+g.home+" · "+g.kickoff.slice(0,10);
-        });
-        showGame(match);
-      });
     }
-    $("#gamePicker").onchange = e=>showGame(schedule[Number(e.target.value)]);
-    $("#scheduleFilters").onchange = refresh;
+    function teamOptions(side,previous) {
+      const teams = new Map(schedule.map(g=>[String(g[side+"_id"]),g[side]]));
+      const ids = [...teams.keys()].sort((a,b)=>teams.get(a).localeCompare(teams.get(b)));
+      $("#"+side+"Options").innerHTML = select(side+"Team",side==="home"?"Home team":"Away team",
+        ["",...ids],previous,id=>teams.get(id)||"Any team");
+    }
+    function search() {
+      if (!schedule) return;
+      const clean = s=>s.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+      const terms = clean($("#gameSearch").value).split(" ").filter(word=>word && !["vs","v","at","versus"].includes(word));
+      const home = $("#homeTeam").value, away = $("#awayTeam").value;
+      const plays = $("#playsOnly").checked, neutral = $("#neutralOnly").checked;
+      const filtered = home || away || plays || neutral || terms.length || Number($("#gameYear").value)!==season;
+      const hits = schedule.filter(game=>{
+        if (home && String(game.home_id)!==home || away && String(game.away_id)!==away) return false;
+        if (plays && !(game.plays>0) || neutral && !game.neutral) return false;
+        const names = clean(game.home+" "+game.away);
+        return terms.every(word=>names.includes(word));
+      });
+      const size = 6;
+      const pages = Math.ceil(hits.length/size);
+      page = Math.max(0,Math.min(page,pages-1));
+      const start = page*size;
+      const rows = hits.slice(start,start+size);
+      const count = !hits.length ? "No games found. Try another team or season." :
+        fmt(hits.length)+(hits.length===1?" game":" games")+" in "+esc($("#gameYear").value);
+      const controls = pages>1 ? `<div class="row paging">
+        <button data-step="-1" ${page===0?"disabled":""}>← Previous</button>
+        <span>Page ${page+1} of ${pages}</span>
+        <button data-step="1" ${page===pages-1?"disabled":""}>Next →</button></div>` : "";
+      $("#searchNote").innerHTML = count;
+      $("#matches").innerHTML = !filtered ? "" : rows.map(g=>
+        `<button data-game="${esc(g.game_id)}"><span>${esc(g.kickoff.slice(0,10))}</span><b>${esc(g.away)} at ${esc(g.home)}</b> →</button>`).join("")+controls;
+      $("#schedule").innerHTML = `<p role="status">${count}</p>` + (rows.length ?
+        table(["Kickoff","Away at home","Score","Neutral","Plays","Drives","NCAA confirmed"],rows.map(g =>
+          [kickoff(g.kickoff),`<button data-game="${esc(g.game_id)}">▶ ${esc(g.away)} at ${esc(g.home)}</button>`,
+            `<strong>${fmt(g.away_score)} – ${fmt(g.home_score)}</strong>`,g.neutral?"Yes":"No",fmt(g.plays),fmt(g.drives),g.ncaa_confirmed?"Yes":"No"])) : "")+controls;
+    }
+    $("#scheduleFilters").oninput = e=>{
+      page = 0;
+      if (e.target.id==="gameYear") refresh();
+      else search();
+    };
+    $("#resetSearch").onclick = ()=>{
+      $("#gameSearch").value="";
+      $("#playsOnly").checked = $("#neutralOnly").checked = false;
+      $("#homeTeam").value = $("#awayTeam").value = "";
+      $("#gameYear").value = season;
+      refresh();
+    };
+    async function refresh() {
+      const ticket = ++request;
+      const home = $("#homeTeam")?.value, away = $("#awayTeam")?.value;
+      page = 0;
+      schedule = [];
+      teamOptions("home");
+      teamOptions("away");
+      schedule = null;
+      $("#searchNote").textContent = "Loading schedule…";
+      $("#schedule").innerHTML = loading;
+      $("#matches").innerHTML = "";
+      try {
+        const list = await api("games",{season:$("#gameYear").value,...comparison?.params});
+        if (ticket!==request || !root.isConnected) return;
+        schedule = list;
+        teamOptions("home",home);
+        teamOptions("away",away);
+        search();
+      } catch(e) {
+        if (ticket===request && root.isConnected) $("#schedule").innerHTML = $("#searchNote").innerHTML = error(e);
+      }
+    }
+    const root = $("#scheduleFilters");
     let forecasts = [];
     const predictionTable = pool => table(["Model","Pool","Home margin","Home win probability","Error"],
       forecasts.filter(p=>!pool || p.pool===pool).map(p=>[esc(modelLabel(p.model)),esc(p.pool),fmt(p.predicted_margin),
@@ -404,17 +490,24 @@
     $("#game").onchange = e => {
       if (e.target.id === "gamePool") $("#forecasts").innerHTML = predictionTable(e.target.value);
     };
-    $("#schedule").onclick = e => {
-      if (!e.target.dataset.game) return;
-      const game = schedule.find(g=>String(g.game_id)===e.target.dataset.game);
-      $("#match").value = schedule.indexOf(game);
+    $("#matches").onclick = $("#schedule").onclick = e => {
+      const step = e.target.closest("[data-step]");
+      if (step) {
+        page += Number(step.dataset.step);
+        search();
+        return;
+      }
+      const button = e.target.closest("[data-game]");
+      if (!button) return;
+      const game = schedule.find(g=>String(g.game_id)===button.dataset.game);
+      $("#matchPicker").textContent = game.away+" at "+game.home+" · "+game.kickoff.slice(0,10);
       $("#scores").close();
       showGame(game);
     };
     function showGame(game) {
-      chosenID = game.game_id;
-      $("#schedule tr.chosen")?.classList.remove("chosen");
-      $("#schedule tbody").rows[schedule.indexOf(game)].classList.add("chosen");
+      $("#welcome").hidden = true;
+      $("#gamePicker").hidden = false;
+      window.scrollTo(0,0);
       load("#replay","plays",{game_id:game.game_id,...comparison?.params},()=>'<section id="player"></section>')
         .then(data=>{
           if (data) playByPlay(game,data);

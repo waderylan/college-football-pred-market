@@ -117,7 +117,6 @@ article td:first-child,article th:first-child { text-align:left }
 #csvStatus:not(:empty),#saveStatus:not(:empty) { background:#ebf2ff; color:#184790; padding:10px 14px; margin:12px 0; border-radius:7px; overflow-wrap:anywhere }
 
 #gamePicker { margin:18px 0; display:grid; grid-template-columns:110px minmax(155px,1fr) minmax(350px,2fr) }
-#gamePicker #match { max-width:min(100%,680px) }
 #odds #pregameModel { max-width:100% }
 #matchPicker { min-width:0 }
 #comparison:not(:empty) { margin-top:12px }
@@ -178,19 +177,69 @@ article td:first-child,article th:first-child { text-align:left }
 }
 
 #gamePicker { display:flex; align-items:center; margin:14px 0; flex-wrap:nowrap }
-#matchPicker { flex:1 }
-#matchPicker label { display:flex; align-items:center; gap:12px }
-#matchPicker select { width:auto; flex:1; font-size:16px; font-weight:600; min-width:0 }
+#matchPicker { flex:1; text-align:center; font-size:16px; font-weight:600 }
 #browse { padding:10px 15px; font-size:14px; color:#174db2; border:1px solid #c6d3e5; background:white; border-radius:7px; white-space:nowrap }
 #scores { width:min(1160px,96vw); padding:20px }
 #scores #schedule .scroll { max-height:55vh }
-#scheduleFilters { display:flex }
-#scheduleFilters label { flex:1 }
+#scheduleFilters { display:block }
 #scheduleFilters select { max-width:none }
 @media(max-width:600px) {
   #gamePicker { gap:6px; margin:9px 0 }
-  #matchPicker label { font-size:0; gap:0 }
-  #matchPicker select { font-size:13px }
   #browse { font-size:12px; padding:8px }
   #scores { padding:12px }
+}
+
+#welcome { max-width:940px; margin:clamp(30px,8vh,95px) auto 0; background:#fff; border-radius:18px; overflow:hidden; box-shadow:0 12px 36px #162d4010,0 0 0 1px #162d400d }
+#comparison:not(:empty) + #welcome { margin-top:20px }
+.welcomeBanner { position:relative; background:linear-gradient(102deg,#0a3028,#145539 70%,#226844); color:white; overflow:hidden }
+.welcomeBanner svg { height:100%; position:absolute; top:0; right:0; mask-image:linear-gradient(90deg,transparent,#000 22%) }
+.welcomeBanner div { position:relative; padding:44px 5% }
+.welcomeBanner b { color:#a3ecc4; font-size:12px; letter-spacing:.13em }
+.welcomeBanner h1 { font-size:clamp(34px,4.8vw,54px); margin:10px 0 12px; line-height:1.1 }
+.welcomeBanner p { color:#e0f4ea; font-size:17px; max-width:47%; margin:0 }
+.finder { padding:30px 5% 23px }
+.searchControls { display:grid; grid-template-columns:115px 1fr 1fr; align-items:end; gap:14px }
+.searchControls > * { min-width:0 }
+.searchControls .query { grid-column:1/-1; grid-row:1; margin-right:155px }
+.searchControls #allGames { grid-column:3; grid-row:1; justify-self:end }
+#scores .searchControls #allGames { display:none }
+#scores .query { margin:0 }
+#games #scheduleFilters .searchControls :is(input,select,button) { height:42px; font-size:15px }
+.gameOptions { margin:16px 0; gap:15px }
+.gameOptions label { display:flex; align-items:center; cursor:pointer; font-size:13px }
+.gameOptions button { color:#1848aa }
+.paging { justify-content:space-between; padding:10px 0 0 }
+.paging button { padding:8px; color:#1848aa }
+.paging button:disabled { color:#8290a2; cursor:default }
+#games #welcome #gameSearch { padding:10px 14px }
+#searchNote { font-size:13px; color:#596676; margin-top:15px }
+#clearTeam { color:#205dd7; margin-right:14px }
+#matches > button { display:flex; align-items:center; width:100%; padding:12px 4px; gap:16px; border-bottom:1px solid #e5e9ee; text-align:left; color:#174db2 }
+#matches button:hover { background:#f4f7fc }
+#matches button:focus-visible { outline-offset:-3px }
+#matches span { font-weight:400; font-size:13px; white-space:nowrap }
+#matches b { flex:1; font-weight:600 }
+#backGames { color:#1848aa; font-size:13px }
+@media(max-width:850px) {
+  .welcomeBanner svg { width:48%; height:auto; top:50%; transform:translateY(-50%) }
+  .welcomeBanner p { font-size:15px }
+  .welcomeBanner div { padding-block:30px }
+}
+@media(max-width:630px) {
+  .welcomeBanner svg { width:60%; right:-24%; opacity:.58 }
+  .welcomeBanner div { padding-block:24px }
+  .welcomeBanner h1 { font-size:29px }
+  .welcomeBanner p { max-width:72%; font-size:14px }
+  .searchControls { grid-template-columns:1fr 1fr; gap:10px }
+  .searchControls .query { margin:0 }
+  .searchControls #allGames { grid-column:2; grid-row:2; width:100% }
+  #scores .searchControls > label:first-child { grid-column:1/-1 }
+  .gameOptions { gap:10px; font-size:12px }
+  .gameOptions label { font-size:12px }
+  #games #scheduleFilters .searchControls :is(input,select,button) { font-size:13px; padding:6px }
+  .finder { padding-block:20px }
+  #matches button { gap:8px; font-size:13px }
+  #matches span { font-size:11px }
+  #games #gamePicker { flex-wrap:wrap; justify-content:space-between }
+  #gamePicker #matchPicker { flex-basis:100%; order:3 }
 }
