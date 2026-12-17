@@ -22,6 +22,47 @@ def cfb_decisions(home: Path, snapshot_id: str, minutes: int) -> dict:
 
 
 def build_decisions(snapshot: Snapshot, minutes: int) -> dict:
+    decisions, exclusions, latest = _cohort(snapshot, minutes)
+    outcomes = defaultdict(list)
+    for fact in snapshot.facts:
+        if fact["source"] == OUTCOME_SOURCE and not fact["tombstone"]:
+            outcomes[fact["key"]].append(fact)
+
+    labels, statuses = [], {}
+    for decision in decisions:
+        row_id, game = decision["row_id"], decision["group_id"]
+        terminal = latest[game]
+        canceled = (
+            not terminal["tombstone"] and terminal["payload"]["status"] == "canceled"
+        )
+        revisions = (
+            []
+            if canceled
+            else _labels(
+                row_id, decision["home_id"], decision["away_id"], outcomes[game]
+            )
+        )
+        labels.extend(revisions)
+        status = "resolved" if revisions else "canceled" if canceled else "unresolved"
+        statuses[row_id] = status
+        if status != "resolved":
+            exclusions[status] += 1
+    return {
+        "snapshot_id": snapshot.snapshot_id,
+        "decisions": decisions,
+        "labels": sorted(labels, key=lambda row: (row["row_id"], row["revision"])),
+        "label_status": statuses,
+        "exclusions": dict(exclusions),
+        "provenance": snapshot.manifest["provenance"],
+    }
+
+
+def pregame_decisions(snapshot: Snapshot, minutes: int) -> list[dict]:
+    decisions, _, _ = _cohort(snapshot, minutes)
+    return decisions
+
+
+def _cohort(snapshot: Snapshot, minutes: int) -> tuple[list[dict], Counter, dict]:
     if minutes not in HORIZONS:
         raise ContractError("invalid_horizon", "minutes")
     metadata = [fact for fact in snapshot.facts if fact["source"] == IMPORT_SOURCE]
@@ -34,10 +75,6 @@ def build_decisions(snapshot: Snapshot, minutes: int) -> dict:
     exclusions = Counter(metadata[0]["payload"]["exclusions"])
     schedule = [fact for fact in snapshot.facts if fact["source"] == SCHEDULE_SOURCE]
     latest = {}
-    outcomes = defaultdict(list)
-    for fact in snapshot.facts:
-        if fact["source"] == OUTCOME_SOURCE and not fact["tombstone"]:
-            outcomes[fact["key"]].append(fact)
 
     candidates, requests = {}, []
     for fact in schedule:
@@ -65,7 +102,7 @@ def build_decisions(snapshot: Snapshot, minutes: int) -> dict:
     schedule_snapshot = Snapshot(
         snapshot.snapshot_id, snapshot.manifest, tuple(schedule)
     )
-    decisions, labels, statuses, has_checkpoint = [], [], {}, set()
+    decisions, has_checkpoint = [], set()
     for match in as_of(schedule_snapshot, requests):
         row_id = match["row_id"]
         fact = candidates[row_id]
@@ -99,17 +136,6 @@ def build_decisions(snapshot: Snapshot, minutes: int) -> dict:
                 "provenance": fact["provenance"],
             }
         )
-        terminal = latest[game]
-        canceled = (
-            not terminal["tombstone"] and terminal["payload"]["status"] == "canceled"
-        )
-        revisions = [] if canceled else _labels(row_id, home, away, outcomes[game])
-        labels.extend(revisions)
-        status = "resolved" if revisions else "canceled" if canceled else "unresolved"
-        statuses[row_id] = status
-        if status != "resolved":
-            exclusions[status] += 1
-
     for game, fact in latest.items():
         if game in has_checkpoint or fact["tombstone"]:
             continue
@@ -119,14 +145,7 @@ def build_decisions(snapshot: Snapshot, minutes: int) -> dict:
             else "missing_checkpoint"
         )
         exclusions[reason] += 1
-    return {
-        "snapshot_id": snapshot.snapshot_id,
-        "decisions": sorted(decisions, key=lambda row: row["row_id"]),
-        "labels": sorted(labels, key=lambda row: (row["row_id"], row["revision"])),
-        "label_status": statuses,
-        "exclusions": dict(exclusions),
-        "provenance": snapshot.manifest["provenance"],
-    }
+    return sorted(decisions, key=lambda row: row["row_id"]), exclusions, latest
 
 
 def _row_id(fact: dict, minutes: int, decision_at: datetime) -> str:

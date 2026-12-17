@@ -89,7 +89,7 @@ Milestone count = 12
 
 ## Phase 2 — Build the research loop
 
-- [ ] M04 Calculate reusable features as of each decision
+- [x] M04 Calculate reusable features as of each decision
 
 **Goal** Use the same feature functions for historical training and single-row inference. Reject unavailable inputs and preserve why a value is missing.
 

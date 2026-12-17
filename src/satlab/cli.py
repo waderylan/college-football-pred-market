@@ -109,6 +109,11 @@ def main() -> int:
     replay.add_argument("--at", required=True)
     replay.add_argument("--source")
     replay.add_argument("--key")
+    features = commands.add_parser("features")
+    features.add_argument("--id", required=True)
+    features.add_argument("--task", required=True)
+    features.add_argument("--groups", required=True)
+    features.add_argument("--minutes", type=int, default=90)
     football = commands.add_parser("cfb")
     football_actions = football.add_subparsers(dest="action", required=True)
     football_import = football_actions.add_parser("import")
@@ -130,6 +135,12 @@ def main() -> int:
         home = Path(os.environ.get("SATLAB_HOME", ".local"))
         if args.command == "baseline":
             result = baseline(args.path, utc(args.cutoff, "cutoff"))
+        elif args.command == "features":
+            from satlab.catalog import materialize_task_features
+
+            result = materialize_task_features(
+                home, args.id, args.task, args.groups.split(","), args.minutes
+            )
         elif args.command == "cfb":
             if args.action == "import":
                 from satlab.domains.cfb.source import import_cfb

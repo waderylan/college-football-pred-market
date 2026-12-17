@@ -21,6 +21,17 @@ FACT_SCHEMA = {
 KEYS = ["source", "key"]
 
 
+def revision_updates(facts: Iterable[dict]) -> pl.DataFrame:
+    """Return the visibility-ordered revisions that can change a replay."""
+    ordered = pl.DataFrame(
+        [{field: fact[field] for field in FACT_SCHEMA} for fact in facts],
+        schema=FACT_SCHEMA,
+    ).sort(["known_at", "revision", *KEYS])
+    # A revision can affect the replay only if it sets a new high-water mark.
+    # Ordering equal times by revision lets the last match win at that instant.
+    return ordered.filter(pl.col("revision") == pl.col("revision").cum_max().over(KEYS))
+
+
 def as_of(snapshot: Snapshot, requests: Iterable[dict]) -> list[dict]:
     seen = set()
     rows = []
@@ -39,15 +50,7 @@ def as_of(snapshot: Snapshot, requests: Iterable[dict]) -> list[dict]:
             }
         )
     queries = pl.DataFrame(rows, schema=REQUEST_SCHEMA).with_row_index("request_index")
-    facts = pl.DataFrame(
-        [{field: fact[field] for field in FACT_SCHEMA} for fact in snapshot.facts],
-        schema=FACT_SCHEMA,
-    ).sort(["known_at", "revision"])
-    # A revision can affect the replay only if it sets a new high-water mark.
-    # Ordering equal times by revision lets the last match win at that instant.
-    updates = facts.filter(
-        pl.col("revision") == pl.col("revision").cum_max().over(KEYS)
-    )
+    updates = revision_updates(snapshot.facts)
     matches = (
         queries.sort("decision_at")
         .join_asof(
