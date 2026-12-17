@@ -25,3 +25,33 @@ window.MODEL_INFO = Object.fromEntries([
   ["replacement_logistic","Replacement quality","Add shrunk yards per attempt, completion rates and a comparison with the alternative passers."],
   ["replacement_catboost","Passer · CatBoost","Use boosted trees to combine usage and replacement quality, including a candidate for unseen passers."]
 ].map(([id,label,description]) => [id,{label,description}]));
+
+const modelPurpose = {
+  league_mean:"Average home margin across all teams",
+  elo:"Overall team strength and home advantage",
+  rolling5:"Each team’s last five scoring margins",
+  linear:"Team ratings, recent results and efficiency",
+  t01a:"Separate offense and defense ratings",
+  t01b:"Passing and rushing adjusted for opponents",
+  t01b_raw:"Recent passing and rushing averages",
+  t01b_main:"Adjusted passing and rushing added separately",
+  t01c:"Trees that combine adjusted matchup stats",
+  t01c_raw:"Trees using unadjusted team efficiency",
+  t01c_main:"Trees using individual adjusted stats",
+  t02:"Team strength, schedule and matchup patterns",
+  t02_graph:"Team strength and common opponents",
+  stack:"A weighted blend of five forecasts",
+  d01_fixed_pace:"Average possessions across games",
+  d01_poisson_pace:"Past pace, scoring rates and game context",
+  d01_catboost_pace:"Trees combining pace and scoring patterns",
+  d02_field_empirical:"Outcomes by starting field position",
+  d02_drive_logistic:"Field position, time, score and team rates",
+  d02_drive_catboost:"Trees combining drive and team stats",
+  carry:"Who led recent games in attempts",
+  passer_logistic:"Passing volume, recent games and starts",
+  replacement_logistic:"Usage and efficiency versus other passers",
+  replacement_catboost:"Trees comparing likely starters and backups"
+};
+for (const [id,purpose] of Object.entries(modelPurpose)) {
+  if (window.MODEL_INFO[id]) window.MODEL_INFO[id].purpose = purpose;
+}

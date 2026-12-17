@@ -243,3 +243,36 @@ article td:first-child,article th:first-child { text-align:left }
   #games #gamePicker { flex-wrap:wrap; justify-content:space-between }
   #gamePicker #matchPicker { flex-basis:100%; order:3 }
 }
+
+#currentModel { margin:8px 0 4px; font-size:14px }
+#currentModel .row { gap:6px }
+#currentModel p { margin:3px 0; font-size:13px }
+#currentModel small,#modelDialog small { color:#526274; font-size:12px }
+#changeModel { background:white; border:1px solid #c7d6ed; color:#174db2; font-size:13px; border-radius:6px; padding:6px 9px }
+#modelDialog { width:min(790px,95vw); color:#18202c; max-height:92vh }
+#modelDialog h2 { font-size:21px }
+#modelDialog p { margin:8px 0 14px }
+#choiceFilters { align-items:end; gap:12px }
+#choiceFilters label { flex:1 }
+#choiceFilters label:last-child { display:flex; align-items:center; flex:none; padding:10px 0; font-size:13px }
+#modelChoices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; max-height:50vh; overflow:auto; margin:12px -4px; padding:4px }
+#modelChoices button { display:flex; flex-direction:column; gap:5px; align-items:flex-start; text-align:left; padding:13px; overflow-wrap:anywhere; border:1px solid #dae1ed; border-radius:9px }
+#modelChoices button[aria-pressed=true] { background:#eef5ff; border-color:#205dd7 }
+#modelChoices button:hover { border-color:#205dd7 }
+#modelChoices button strong { font-size:16px; margin-top:auto; padding-top:6px; color:#1e427b }
+#modelChoices button small { color:#126747 }
+#modelChoices button span { font-weight:400; font-size:13px }
+#rank button small { display:block; font-weight:400; color:#566579; font-size:12px; margin-top:2px }
+@media(min-width:621px) {
+  #modelChoices { max-height:max(260px,min(55vh,calc(92vh - 280px))) }
+}
+@media(max-width:620px) {
+  #modelDialog { padding:15px }
+  #modelDialog h2 { font-size:18px }
+  #modelDialog p { font-size:13px }
+  #modelChoices { grid-template-columns:100% }
+  #choiceFilters { gap:6px }
+  #choiceFilters label:last-child { flex-basis:100%; padding:2px 0 }
+  #currentModel { margin-top:4px }
+  #currentModel p { font-size:12px }
+}

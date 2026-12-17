@@ -86,7 +86,9 @@ function explore(data) {
       selected = new Set(runs.filter(r => top.includes(r.model)).map(key));
       if (current?.saved_id) selected.add(key(current));
     }
-    $("#metricHelp").textContent = (meanings[metric] || label(metric)) + " Select a model to see its games.";
+    const meaning = task==="pace" && metric==="mae"
+      ? "Average error in the two teams’ combined possession count." : meanings[metric] || label(metric);
+    $("#metricHelp").textContent = meaning + " Select a model to see its games.";
     $("#filters").innerHTML = select("metric","Metric",metrics,metric,label)
       + select("pool","Training pool",pools,pool,poolName)
       + select("season","Rank by season",["",...years],season,yearName)
@@ -97,9 +99,10 @@ function explore(data) {
       <div class="scroll"><table><thead><tr><th>Plot</th><th>Model</th><th>${esc(label(metric))} ${lower()?"↓":"↑"}</th><th>Gain</th></tr></thead>
       <tbody>${rows.map((r,i) => `<tr>
       <td><input type="checkbox" data-model="${i}" aria-label="Plot ${name(r)}"></td>
-      <td><button data-row="${i}" title="${esc(r.model)}">${name(r)}</button></td>
+      <td><button data-row="${i}" title="${esc(r.model)}">${name(r)}${r.model===data.tasks[task].baseline?" · baseline":""}
+        <small>${esc(window.MODEL_INFO?.[r.model]?.purpose || r.algorithm || "")}</small></button></td>
       <td>${num(r.metrics[metric])}</td><td class="${r.gain > 0 ? "positive":""}">${signed(r.gain)}</td></tr>`).join("")}</tbody></table></div>
-      <footer>Gain in ${esc(label(data.tasks[task].primary))} vs. ${esc(data.tasks[task].baseline)}. Positive is better.</footer></section>`;
+      <footer>Gain in ${esc(label(data.tasks[task].primary))} vs. ${esc(title(data.tasks[task].baseline))}. Positive is better.</footer></section>`;
     draw();
     const match = rows.find(r => r.model === current?.model && r.pool === current?.pool)
       ?? rows.find(r => r.model === current?.model) ?? rows[0];

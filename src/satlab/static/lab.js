@@ -166,6 +166,16 @@
       </svg>`;
   }
 
+  let preferredModel;
+  const algorithms = {
+    ridge:["Linear regression","Add up weighted inputs. Regularization limits how much each input can affect the result."],
+    poisson:["Count regression","Estimate the number of possessions from game and team statistics."],
+    logistic:["Logistic regression","Estimate the chance of each outcome using weighted inputs."],
+    catboost:["Boosted trees","Combine many small decision trees to capture interactions between inputs."],
+    mean:["Simple average","Use the training average for every matchup."],
+    empirical:["Field position rates","Count past outcomes from similar starting positions."],
+    carry:["Recent leaders","Use recent first-half passing leaders to estimate who leads next."]
+  };
   function playByPlay(game,data) {
     const {plays,forecast} = data;
     const player = $("#player");
@@ -197,18 +207,79 @@
     const uniqueTeam = p => teams.find(t=>t.id===p.team_id);
     const options = [...(data.pregame || [])];
     const params = comparison?.params;
-    const modelName = m => m.inspected ? m.name : (m.saved_id ? m.name+" · saved" :
-      window.MODEL_INFO?.[m.model]?.label || m.name || m.model) + (m.pool==="full"?" · full history":" · last three seasons");
-    let chosen = options.findIndex(m=>m.model==="t02" && m.pool==="full");
+    const modelName = m => m.inspected ? m.name : m.saved_id ? m.name+" · saved" :
+      window.MODEL_INFO?.[m.model]?.label || m.name || m.model;
+    const identity = m=>JSON.stringify([m.saved_id||m.model,m.pool]);
+    const history = pool=>pool==="full"?"Full history":"Last three seasons";
+    let chosen = options.findIndex(m=>identity(m)===preferredModel);
+    if (chosen<0) chosen = options.findIndex(m=>m.model==="t02" && m.pool==="full");
     if (forecast?.task==="margin") {
-      chosen = options.findIndex(m=>params?.saved ? m.saved_id===params.saved :
+      const savedID = params?.saved || params?.job;
+      chosen = options.findIndex(m=>savedID ? m.saved_id===savedID :
         (m.model===params?.model && m.pool===params?.pool));
       if (chosen===-1) {
         chosen = options.length;
-        options.push({name:comparison.name,home_win:forecast.home_win,inspected:true});
+        options.push({name:comparison.name,home_win:forecast.home_win,inspected:true,
+          model:params.job, pool:comparison.spec?.pool || params.pool || "full"});
       }
     }
     chosen = Math.max(chosen,0);
+    const runFor = m=>m.inspected ? comparison.spec : m.saved_id ?
+      meta.saved.find(r=>r.saved_id===m.saved_id) : window.ZOO.runs.find(r=>
+        r.task==="margin" && r.pool===m.pool && r.model===m.model && r.season===game.season);
+    const leaders = (pool,metric)=>window.ZOO.summary.filter(r=>r.task==="margin" &&
+      r.pool===pool && Number.isFinite(r.metrics[metric])).sort((a,b)=>a.metrics[metric]-b.metrics[metric])[0]?.model;
+    const details = options.map(m=>{
+      const run = runFor(m);
+      const info = window.MODEL_INFO?.[m.model];
+      const inputs = (run?.features || []).map(readable);
+      const algorithm = algorithms[run?.algorithm]?.[0] || run?.algorithm || "Custom";
+      const purpose = info?.purpose || algorithm+" · "+(inputs.slice(0,3).join(", ") || "no inputs")+
+        (inputs.length>3?" +"+(inputs.length-3):"");
+      const mae = run?.metrics?.mae;
+      const tags = [];
+      if (m.model==="elo") tags.push("Baseline");
+      if (m.model===leaders(m.pool,"mae")) tags.push("Lowest historical margin error");
+      if (m.model===leaders(m.pool,"brier")) tags.push("Lowest historical probability error");
+      return {purpose,inputs,tag:tags.join(" · "),error:Number.isFinite(mae)?mae.toFixed(2)+" pts":"Unavailable"};
+    });
+    function selection() {
+      const m = options[chosen];
+      if (!m) return;
+      $("#currentModel").innerHTML = `<div class="row"><b>${esc(modelName(m))}</b>
+        <button id="changeModel" class="right" aria-haspopup="dialog">Change model</button></div>
+        <p>${esc(details[chosen].purpose)}</p><small>${history(m.pool)} · ${esc(game.season)} margin error ${details[chosen].error}</small>`;
+      $("#changeModel").onclick = ()=>{
+        $("#modelHistory").value = m.pool;
+        $("#modelSearch").value = "";
+        $("#showAllModels").checked = false;
+        choices();
+        $("#modelDialog").showModal();
+        $("#modelChoices").scrollTop = 0;
+      };
+    }
+    function choices() {
+      const query = $("#modelSearch").value.trim().toLowerCase();
+      const all = $("#showAllModels").checked || query;
+      const historyPool = $("#modelHistory").value;
+      const order = options.map((m,i)=>({i,priority:i===chosen?0:
+        m.model===leaders(historyPool,"mae")?1:m.model===leaders(historyPool,"brier")?2:m.model==="elo"?3:4}));
+      const cards = order.sort((a,b)=>a.priority-b.priority).map(({i})=>{
+        const m = options[i];
+        if (m.pool!==historyPool) return "";
+        const {purpose,inputs,tag,error} = details[i];
+        if (!all && !m.saved_id && !m.inspected && i!==chosen && !tag && !["rolling5","stack","t02","t02_graph"].includes(m.model)) return "";
+        if (query && ![modelName(m),m.model,purpose,tag,...inputs].join(" ").toLowerCase().includes(query)) return "";
+        const pct = Number.isFinite(m.home_win) ?
+          `${esc(teams[0].abbr)} ${(100*m.home_win).toFixed(1)}% · ${esc(teams[1].abbr)} ${(100*(1-m.home_win)).toFixed(1)}%` : "No prediction";
+        return `<button data-choice="${i}" data-key="${esc(m.model)}" aria-pressed="${chosen===i}">
+          <b>${esc(modelName(m))}${chosen===i?" ✓":""}</b>
+          <span>${esc(purpose)}</span>
+          ${tag?`<small>${esc(tag)}</small>`:""}
+          <strong>${pct}</strong><span>${esc(game.season)} margin error · ${error}</span></button>`;
+      });
+      $("#modelChoices").innerHTML = cards.join("") || "<p>No matches. Try another name or training history.</p>";
+    }
     function chance(title,probability) {
       if (!Number.isFinite(probability)) {
         return `<div class="chance"><b>${title}</b><p>${title==="Pregame"?"No pregame prediction for this game." :
@@ -234,7 +305,7 @@
       <div id="moment" aria-live="polite"></div></div><div class="sideColumn">
       <div id="odds">
         <h2>Win chances</h2>
-        ${options.length ? select("pregameModel","Pregame model",options.map((_,i)=>i),chosen,i=>modelName(options[i])):""}
+        <div id="currentModel"></div>
         <div id="before"></div><div id="live" aria-live="polite"></div>
         <details><summary>How these chances work</summary>
         <p>The pregame forecast stays fixed. A separate model trained on historical plays updates the estimate before each play in regulation.</p>
@@ -249,7 +320,28 @@
       ${select("possession","Possession",["",...teams.map(t=>t.id)],"",v=>teams.find(t=>t.id===v)?.name||"Both teams")}
       ${select("kind","Plays",["","Scores","Turnovers","10+ yards",...distinct("type")],"",v=>v||"All plays")}
       <button id="clearPlays">Reset</button></div></details>
-      <div id="feed" aria-label="Play feed"></div></div></div></div>`;
+      <div id="feed" aria-label="Play feed"></div></div></div></div>
+      <dialog id="modelDialog" aria-labelledby="pickTitle"><form method="dialog"><button>Close ×</button></form>
+      <h2 id="pickTitle">Choose a pregame model</h2>
+      <p>Compare win chances for this game. Margin error measures how far the predicted scoring margin was off, on average, in ${esc(game.season)}. Lower is better.</p>
+      <div class="row" id="choiceFilters">${select("modelHistory","Training history",[...new Set(options.map(m=>m.pool))],null,history)}
+      <label>Search all models<input type="search" id="modelSearch" placeholder="Name or input"></label>
+      <label><input type="checkbox" id="showAllModels"> Show all</label></div>
+      <div id="modelChoices"></div>
+      <small>Historical labels compare average margin error and Brier score across evaluation seasons, excluding the stress test. They describe past results. Your choice only changes the pregame forecast.</small>
+      </dialog>`;
+    selection();
+    $("#choiceFilters").oninput = choices;
+    $("#modelChoices").onclick = e=>{
+      const button = e.target.closest("[data-choice]");
+      if (!button) return;
+      chosen = Number(button.dataset.choice);
+      if (!options[chosen].inspected) preferredModel = identity(options[chosen]);
+      $("#modelDialog").close();
+      selection();
+      odds(filtered[index]);
+      $("#changeModel").focus({preventScroll:true});
+    };
     function draw(i) {
       index = i;
       const p = filtered[i];
@@ -306,11 +398,7 @@
       draw(initial ? Math.max(0,filtered.findIndex(p=>Number.isFinite(p.home_win))) : 0);
     }
     player.onchange = e=>{
-      if (e.target.id==="pregameModel") {
-        chosen = Number(e.target.value);
-        odds(filtered[index]);
-        return;
-      }
+      if (e.target.closest("#modelDialog")) return;
       if (e.target.id==="period") $("#drive").value="";
       if (e.target.id==="drive") $("#period").value="";
       filter();
@@ -539,6 +627,7 @@
       ${select("holdout","Holdout season",meta.holdouts.slice().reverse(),Math.max(...meta.holdouts))}
       ${select("history","Training history",["full","recent"],"full",v=>v==="full"?"Full history":"Last three seasons")}
       </div>
+      <p id="algorithmHint"></p>
       <details><summary>Advanced settings</summary>
       <label>Random seed<input type="number" name="seed" min="0" max="2147483647" required value="42"></label>
       <div class="inputs" id="params"></div></details>
@@ -554,6 +643,7 @@
     const fixed = {mean:[],carry:["carry_probability"],empirical:["field_bucket"]};
     function algorithm() {
       const method = $("#estimator").value;
+      $("#algorithmHint").textContent = algorithms[method]?.[1] || "";
       for (const id of ["inputHead","choices"]) $("#"+id).hidden = Boolean(fixed[method]);
       if (fixed[method]) {
         $("#params").innerHTML = `<p>Fixed inputs · ${fixed[method].join(", ") || "No features"}</p>`;
@@ -567,7 +657,8 @@
     }
     function taskChanged() {
       const t = meta.tasks[$("#trainTask").value];
-      $("#algorithm").innerHTML = select("estimator","Algorithm",t.algorithms,null,readable);
+      $("#algorithm").innerHTML = select("estimator","Algorithm",t.algorithms,null,k=>
+        algorithms[k] ? algorithms[k][0]+" ("+k+")" : readable(k));
       $("#estimator").onchange = algorithm;
       algorithm();
       choices.innerHTML = t.features.map(f =>
@@ -657,7 +748,7 @@
   function result(job) {
     const {spec,status} = job;
     const overview = `<div class="row"><h2>${esc(spec.name)}</h2><span role="status">${esc(status)}</span>
-      ${job.result?`<button class="right primary" data-inspect="${esc(JSON.stringify({name:spec.name,season:spec.season,params:{job:job.id}}))}">Inspect games →</button>
+      ${job.result?`<button class="right primary" data-inspect="${esc(JSON.stringify({name:spec.name,season:spec.season,params:{job:job.id},spec:{...spec,metrics:job.result.run.metrics}}))}">Inspect games →</button>
       ${saveAction(job.id)}`:""}</div>
       <div role="status" id="saveStatus"></div>
       <p>${esc(taskLabel(spec.task))} · ${esc(spec.algorithm)} · ${esc(spec.pool)} history · ${esc(spec.season)} holdout · ${esc(job.created_at)}</p>
