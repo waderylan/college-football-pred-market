@@ -6,6 +6,7 @@ from pathlib import Path
 
 import polars as pl
 
+from satlab.domains.cfb.play_summary import SOURCE_FIELDS, summarize_play
 from satlab.domains.cfb.possessions import DRIVE_CLASSES
 
 
@@ -15,13 +16,14 @@ def _spot(yard):
 
 def _event(row, game):
     home, away = game["home_id"], game["away_id"]
-    team = row["start.team.id"]
+    kickoff = row.get("kickoff_play")
+    team = row.get("start.team.id")
     if team not in (home, away):
-        team = None if row["kickoff_play"] else row["pos_team_id"]
-    start = _spot(row["start.yardLine"])
-    end = _spot(row["end.yardLine"])
+        team = None if kickoff else row["pos_team_id"]
+    start = _spot(row.get("start.yardLine"))
+    end = _spot(row.get("end.yardLine"))
     # The feed can use the next kickoff spot as the end of a made field goal.
-    if row["type.text"] == "Field Goal Good":
+    if row.get("type.text") == "Field Goal Good":
         end = {home: 100, away: 0}.get(team)
     minute, second = row["clock_minutes"], row["clock_seconds"]
     clock = None if None in (minute, second) else f"{minute}:{second:02d}"
@@ -30,20 +32,20 @@ def _event(row, game):
         "period": row["period"],
         "clock": clock,
         "team_id": team,
-        "down": None if row["kickoff_play"] else row["start_down"],
-        "distance": None if row["kickoff_play"] else row["start_distance"],
+        "down": None if kickoff else row["start_down"],
+        "distance": None if kickoff else row["start_distance"],
         "start": start,
         "end": end,
         "yards": row["stat_yardage"],
-        "type": row["type.text"] or row["orig_play_type"] or "Play",
+        "type": row.get("type.text") or row["orig_play_type"] or "Play",
         "text": row["text"] or "",
-        "home_score": row["homeScore"],
-        "away_score": row["awayScore"],
+        "home_score": row.get("homeScore"),
+        "away_score": row.get("awayScore"),
         "home_before": row["start_home_score"],
         "away_before": row["start_away_score"],
         "drive_id": row["drive_id"],
-        "scoring": bool(row["scoring_play"]),
-        "turnover": bool(row["isTurnover"] or row["turnover_vec"]),
+        "scoring": bool(row.get("scoring_play")),
+        "turnover": bool(row.get("isTurnover") or row.get("turnover_vec")),
         "epa": row["EPA"],
     }
 
@@ -78,23 +80,27 @@ def field(tables, root, game, output=None):
             probabilities = in_game.predict_game(
                 output, year, game["game_id"], game["home_id"], facts
             )
+    archive = pl.scan_parquet(source / f"espn_cfb_pbp/play_by_play_{year}.parquet")
+    raw_fields = set(archive.collect_schema().names())
+    # Optional source fields vary across seasons and older fixture schemas.
+    columns = [
+        name
+        for name in SOURCE_FIELDS
+        if name in raw_fields and name not in facts.columns
+    ]
+    team_fields = {"start.team.id", "end.team.id", "penalty_team_id"}
     raw = (
-        pl.scan_parquet(source / f"espn_cfb_pbp/play_by_play_{year}.parquet")
-        .filter(match)
+        archive.filter(match)
         .select(
             pl.col("game_play_number").cast(pl.Int64),
             pl.col("id").cast(pl.String).alias("source_play_id"),
-            pl.col("start.team.id").cast(pl.Int64, strict=False),
-            "start.yardLine",
-            "end.yardLine",
-            "kickoff_play",
-            "type.text",
+            *(
+                pl.col(name).cast(pl.Int64, strict=False)
+                if name in team_fields
+                else pl.col(name)
+                for name in columns
+            ),
             "text",
-            "homeScore",
-            "awayScore",
-            "scoring_play",
-            "isTurnover",
-            "turnover_vec",
             "EPA",
         )
         .unique(keys, keep="first")
@@ -107,9 +113,14 @@ def field(tables, root, game, output=None):
     )
     if joined.height != game["plays"]:
         raise ValueError("Play identities disagree with verified coverage")
-    result["plays"] = [_event(row, game) for row in joined.iter_rows(named=True)]
-    for event in result["plays"]:
+    abbreviations = {side: result[side + "_abbr"] for side in ("home", "away")}
+    for row in joined.iter_rows(named=True):
+        event = _event(row, game)
+        event["summary"] = summarize_play(row, game, event, abbreviations)
+        event["source"] = {name: row[name] for name in SOURCE_FIELDS if name in row}
+        event["source"]["id"] = row["source_play_id"]
         event["home_win"] = probabilities.get(event["number"])
+        result["plays"].append(event)
     return result
 
 

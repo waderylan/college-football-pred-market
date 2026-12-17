@@ -15,6 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
 PLAN = "docs/PLAN.md"
+ARCHIVE = "docs/archive/OG_PLAN.md"
 TASK = re.compile(r"^- \[([ x])\] (M\d{2}) (.+)$", re.MULTILINE)
 PHASE = re.compile(r"^## Phase \d+ .+$", re.MULTILINE)
 TEST = re.compile(r"^- `(test_[a-z0-9_]+)` ", re.MULTILINE)
@@ -28,10 +29,11 @@ class Goal:
     phase: str
     text: str
     tests: tuple[str, ...]
+    test_prefix: str = ""
 
     @property
     def file(self):
-        return f"tests/acceptance/test_{self.key.lower()}.py"
+        return f"tests/acceptance/test_{self.test_prefix}{self.key.lower()}.py"
 
 
 def require(condition, message):
@@ -39,7 +41,7 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def parse(text):
+def parse(text, *, test_prefix="", first=1):
     count = re.search(r"^Milestone count = (\d+)$", text, re.MULTILINE)
     matches = list(TASK.finditer(text))
     phases = list(PHASE.finditer(text))
@@ -54,7 +56,7 @@ def parse(text):
     for i, m in enumerate(matches):
         key = m[2]
         done = m[1] == "x"
-        require(key == f"M{i + 1:02d}", f"Unexpected goal {key} at row {i + 1}")
+        require(key == f"M{i + first:02d}", f"Unexpected goal {key} at row {i + 1}")
         require(not (pending and done), f"{key} checked out of order")
         pending = pending or not done
         phase = [p for p in phases if p.start() < m.start()][-1]
@@ -69,7 +71,7 @@ def parse(text):
         )
         for tag in ("**Goal**", "**Build**", "**Verify**", "**Spec**"):
             require(tag in block, f"{key} missing {tag}")
-        goals.append(Goal(key, done, m.start(1), phase[0], block, tests))
+        goals.append(Goal(key, done, m.start(1), phase[0], block, tests, test_prefix))
     return goals
 
 
@@ -82,7 +84,7 @@ def check_report(report, goals):
             f"Non-pass: {case.get('name')}",
         )
     for g in goals:
-        module = "tests.acceptance.test_" + g.key.lower()
+        module = g.file.removesuffix(".py").replace("/", ".")
         for name in g.tests:
             found = [
                 c
@@ -178,11 +180,15 @@ def write_atomic(path, content):
 
 
 def execute(root, action, key=None):
+    archived = root / ARCHIVE
+    original = archived.read_bytes()
+    completed = parse(original.decode("utf-8").replace("\r\n", "\n"))
+    require(all(g.done for g in completed), "Archive contains an unfinished goal")
     path = root / PLAN
     raw = path.read_bytes()
     text = raw.decode("utf-8").replace("\r\n", "\n")
-    goals = parse(text)
-    for goal in goals:
+    goals = parse(text, test_prefix="live_", first=0)
+    for goal in completed + goals:
         if goal.done:
             require((root / goal.file).is_file(), f"Missing checked tests: {goal.file}")
     pending = next((g for g in goals if not g.done), None)
@@ -205,20 +211,18 @@ def execute(root, action, key=None):
         )
         return
     if action == "audit":
-        scope = [g for g in goals if g.done]
-        if scope:
-            print("PASS", run_checks(root, scope))
-        else:
-            print("No completed goals to verify.")
+        scope = completed + [g for g in goals if g.done]
+        print("PASS", run_checks(root, scope))
         return
     require(pending and key == pending.key, "Target must be the first unchecked goal")
-    scope = goals[: goals.index(pending) + 1]
+    scope = completed + goals[: goals.index(pending) + 1]
     report = run_checks(root, scope)
     if action == "verify":
         print("PASS", key, report)
         return
     require(action == "finish", "Invalid operation")
     require(path.read_bytes() == raw, "Plan changed. Reselect.")
+    require(archived.read_bytes() == original, "Archive changed. Reselect.")
     updated = text[: pending.mark] + "x" + text[pending.mark + 1 :]
     if b"\r\n" in raw:
         updated = updated.replace("\n", "\r\n")

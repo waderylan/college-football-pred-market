@@ -34,7 +34,11 @@ url = "https://download.pytorch.org/whl/cu126"
 explicit = true
 
 [dependency-groups]
-dev = ["pytest", "ruff"]
+dev = [
+    "playwright==1.66.0",
+    "pytest",
+    "ruff",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

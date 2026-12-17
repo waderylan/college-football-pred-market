@@ -1,374 +1,220 @@
-# Saturday Labs implementation plan
+# Saturday Labs | Live football and paper trading
 
-Milestone count = 12
+Milestone count = 8
 
 ## Execution contract
 
-- **Scope.** Deliver a reusable research platform with CPU, GPU, Colab and HPC execution that can replay data, compare models, reproduce predictions in another process, run a second domain unchanged, and evaluate a paper decision. The final proof is an offline CLI run. Include a portable Colab runner. Cloud deployment, external uploads, paid compute use, and order submission are outside the automated acceptance run.
-- **Offline demo.** From the repository root run `uv run --locked satlab demo all --seed 42`. Set `SATLAB_HOME` to choose the output directory. The demo uses synthetic inputs and executes locally on CPU. For GPU, Colab and Slurm setup, see M09. For the separate regulation simulator, see M10.
-- **State.** Only checked boxes denote verified capabilities. All commands and paths below are deliverables for the indicated step. Execute in order, one box per invocation. Every earlier box is a prerequisite. Stop after M12. Model ideas in [the research reference](research/PROJECT_SPEC.md) do not extend this queue.
-- **Entry point.** From the repository root run `python -B .agents/skills/next-milestone/scripts/milestone.py next`. Follow [the skill](../.agents/skills/next-milestone/SKILL.md). This prints just the contract and active step. Use `check` for progress, `audit` for a fresh run, and `finish M01` with the current ID to verify and advance. No additional state file.
-- **Build rule.** Each step owns one public behavior. Implement required modules when first used. Keep earlier CLI examples working. Update the existing contract and executable examples together if reality changes. User instructions take precedence. Never turn a failed check into a weaker requirement.
-- **Evidence.** For M01 create `tests/acceptance/test_m01.py`, for M02 use `test_m02.py`, and so on. Each named test below is a real top-level test with the exact name. Use pytest's normal import mode, one unique test filename per suite, a fresh temporary workspace, and no network. Test the happy path and adversarial variants. A broken implementation must produce a wrong value, invalid state, or actionable error that the test detects. Verify an intentional fault in isolation. Do not commit it.
-- **Success criterion.** A losing model or a rejected paper decision can pass. Silent data loss, information from the future, a false completion claim, and irreproducible metrics cannot. Record exclusions with counts and reason codes. Separate reconstructed data, observed data, and synthetic examples in all results.
+Build a laptop-hosted workflow that records public game and market observations, displays our win forecasts, replays what the system knew, and evaluates hypothetical strategies. Trace every fill back to an observed book, forecast, policy and contract. Collection continues when the browser closes. The dashboard stays on localhost.
 
-## Shared interfaces
+This is the active queue. The [original plan](archive/OG_PLAN.md) preserves the completed platform work, [local archive setup](archive/OG_PLAN.md#local-research-data) and [model zoo](archive/OG_PLAN.md#batch-1-and-local-dashboard). The [research reference](research/PROJECT_SPEC.md) holds hypotheses. Start with M00 and stop after M07. The gate distinguishes active and archived tests by filename.
 
-| Owner | Boundary |
+| Phase | Deliverable |
 |---|---|
-| `src/satlab/core/` | IDs, contracts, data snapshots, temporal joins, features, splits, predictions, scoring, experiment runner, artifacts. Never import `domains`, `markets`, or the CLI. No game IDs, seasons, teams, price logic or provider field names in this package. |
-| `src/satlab/models/` | Generic estimators and serialization. Depend only on core types and model libraries. Implement each estimator once per task family. |
-| `src/satlab/domains/cfb/` | Football source mappings, IDs, horizons, labels, ratings, score simulation. `src/satlab/domains/demand/` proves portability. A domain exports builders via explicit registration. |
-| `src/satlab/markets/` | Contract semantics, odds normalization, paper fills and accounting. Accept normalized data and predictions. No calls from the training loop. |
-| `src/satlab/cli.py` and `catalog.py` | Parse commands and assemble registered components. Resolve trusted names only. No dynamic import paths or executable config. |
-| `configs/`, `fixtures/`, `tests/` | Versioned inputs, small invented examples, unit and acceptance tests. Store raw downloads, caches, fitted weights, and reports only under `SATLAB_HOME` (default `.local/`). |
+| [M00](#phase-0--make-plays-easy-to-read) | At-a-glance possession, play type and official result |
+| [M01](#phase-1--record-games-and-books) | Recoverable recorder and feed status |
+| [M02](#phase-2--forecast-live-games) | Live play-by-play and versioned forecasts |
+| [M03](#phase-3--replay-a-recording) | Deterministic replay and offline export |
+| [M04](#phase-4--simulate-decisions-and-fills) | Paper strategies and depth-aware fills |
+| [M05](#phase-5--reconcile-positions-and-cash) | Simulated cash, positions and settlement |
+| [M06](#phase-6--compare-experiments) | Reproducible model and strategy comparisons |
+| [M07](#phase-7--run-capture-on-google-cloud) | Scheduled capture while the laptop is off |
 
-- **Rows.** Use UTF-8 string keys. A decision has `row_id, group_id, subject_id, decision_at, horizon, task`. Group identifies the indivisible evaluation unit. Labels live separately as `row_id, target, label_available_at` with revisions. A prediction has `row_id, model_id, fold_id, prediction, status` plus run lineage. Numeric predictions are finite float64. Binary predictions are probabilities of class 1. Distribution predictions use a separate samples table.
-- **Time.** Require timezone-aware inputs, convert to UTC microseconds, retain original offsets in raw records. A fact may be effective in the future, e.g. tomorrow's forecast. Its availability controls visibility. Predictions at `t` see features available by `t`. Training labels must be available strictly before the fold cutoff. Never backdate a correction.
-- **CLI.** Prefix examples with `uv run --locked satlab`. Emit one JSON object to stdout, diagnostics to stderr. Exit 0 on success, 2 for invalid input, 3 for insufficient data, 4 for integrity or storage errors. Include a stable error code and offending key. No secrets in outputs. Do not write a success manifest after failure.
-- **Reproducibility.** Use seed 42, stable ID sorting, and single-threaded CPU baselines. Use the same experiment definitions on CPU and GPU. Record device and precision. Verify GPU claims separately on hardware. Hash canonical UTF-8 JSON with SHA-256, sorted keys, compact separators, UTC ISO timestamps and no NaN. Compare semantic results after sorting, not Parquet bytes across library versions. Exclude run times and machine paths from content identities.
-- **Quality gate.** Run locked Ruff format and lint checks on `src`, `tests`, and any `scripts` and `fixtures` folders, then the full locked pytest suite. The helper rejects missing required tests, failures, skips and concurrent source changes. From M09 it also runs the accelerator integration in `.venv-gpu`. Dependency installation may require network access. Tests use local data. Do not use checks that only inspect filenames, source strings, object types, HTTP status, mocked calls or row counts.
+### Agent workflow
 
-## Historical football evaluation
+From the repository root use `python -B .agents/skills/next-milestone/scripts/milestone.py next` and follow [the skill](../.agents/skills/next-milestone/SKILL.md). Pin the first unchecked goal. Its file is `tests/acceptance/test_live_mNN.py`. Implement each named test as a top-level pytest function. Exercise the actual parser, store, model, simulator or UI. Fake transport and clocks at the boundary. Show each test catches a plausible defect. Preserve archived tests and public interfaces. Verify offline with locked dependencies, run the phase's CLI and browser flow, then use `verify MNN` and `finish MNN`. Only the reviewer calls `finish` on coordinated builds. Update changed facts here. Use no parallel progress tracker.
 
-Research design for the [hypothesis catalog](research/PROJECT_SPEC.md#3-model-and-hypothesis-catalog). The completed build below uses synthetic fixtures. M05 supports separated evaluation windows but includes eligible earlier games by default. Historical runs must also filter training membership explicitly.
+### Decisions shared by all phases
 
-**Use noncontiguous seasons for training and evaluation.** For each evaluation season, refit from scratch on the earlier members of the training pool. Freeze parameters before the first decision. Use the source football season for membership, including postseason games played in January of the next calendar year.
+- Use Python 3.12 and uv, SQLite WAL with one writer for active records, immutable Parquet snapshots and DuckDB for analytical scans in M06. Keep browser code in the existing dashboard. Keep artifacts under `SATLAB_HOME` or ignored `.local/` by default. Preserve current `--base` and `--output` behavior.
+- Reuse `core/store.py` and `core/replay.py` for availability semantics. Keep transport, scheduling, reduction, prediction, strategy, execution and accounting separate. Domain and venue adapters translate their inputs before crossing the shared boundary. A forecaster never reads a market order book unless a later experiment explicitly declares those features. The initial models use football only.
+- An observation includes stable provider identity, revision, UTC event time, provider publication or book time, first receipt time and validated availability. Preserve missing provider times as null. Effective visibility is the latest required availability time including processing and known later publication. Use `(known_at, seq)`, with a persisted monotonic sequence per recording. A decision records the exact prefix, including the sequence boundary for timestamp ties. Corrections append evidence and affect only subsequent views.
+- Label input provenance observed, reconstructed or synthetic. Label an analysis as originally recorded, reproduced from original decisions, or a hypothetical rerun. Reconstructed timing and invented books cannot qualify as observed execution evidence. Store provider rights, parser versions and checksums. Keep permission to collect, retain, display and redistribute distinct. Publish invented fixtures and approved aggregates. The live workflow uses read-only public endpoints and simulated execution.
+- Add commands under `uv run --locked satlab`. Finite commands return one JSON document with content IDs and reason counts. Use existing exit codes and send diagnostics to stderr. Honor `SATLAB_OFFLINE=1` at external transport boundaries. Offline demos use invented provider-shaped packets and a deterministic clock. They run without private archives or remote services. Give each phase a CLI path and a loopback browser flow.
+- Use model states and metrics from `core/zoo.py`, `models/portable.py` and the existing training outputs. Freeze exact model and feature versions for each paper session. Record every decision, abstention, training attempt and result. Collection, inference, simulation and training have separate bounded queues. ML jobs can use the existing CPU/GPU workflows. Recording and replay run on CPU.
+- Expose **Live** and **Replay** in Games. Use one **Paper trading** workspace for strategies, positions and experiments. Keep the welcome screen and filters. Open a field only after explicit game selection. Reuse the field, play list, Change game and Change model controls. Put deep details behind a disclosure. Label controls by outcome, show age and units, and explain missing values. Retain play position and keyboard focus on updates.
+- Bind to `127.0.0.1` and keep the current host, origin and mutation token checks. Escape feed text. Accept validated IDs and typed options. Test desktop at 1360×900 and mobile at 375×812 in headless Chromium against the real loopback API. Provision the locked browser with `uv run --locked playwright install chromium` before the offline gate if it is missing. Check displayed values, keyboard interaction, no horizontal overflow and no external browser requests.
 
-| Role | Football seasons | Use |
-|---|---|---|
-| Training and internal validation | 2004–06, 2008–09, 2011–12, 2014–15, 2017–18, 2021, 2023–24 | Tune only on earlier training seasons using chronological splits. |
-| Historical evaluation | 2007, 2010, 2013, 2016, 2019, 2022, 2025 | Score each season separately. Keep these seasons out of fitting and tuning in every fold. |
-| Pandemic stress test | 2020 | Evaluate separately using the same cutoff rule. Exclude from training and the primary mean. |
-| Pipeline validation | 2026 | Check coverage and replay timing while the season is incomplete. |
-| Prospective evaluation | 2027 | Freeze the protocol before kickoff and record predictions before outcomes arrive. |
+## Phase 0 — Make plays easy to read
 
-- **Example.** The 2016 fold trains on 2004–06, 2008–09, 2011–12 and 2014–15. The 2025 fold adds 2017–18, 2021 and 2023–24. Never fit on later games to score an earlier era. Historical scores are exploratory given the [prior analysis](research/PROJECT_SPEC.md#appendix-a-exploratory-postseason-quarterback-study).
-- **What can update.** Apply the training mask to estimators, preprocessing, calibration, ensemble weights and fitted priors. Keep the full chronological event log for features. A frozen update rule may use earlier results known at decision time, including earlier weeks of the evaluation season, for Elo, form and player usage. Save the input cutoff separately from the fitting cutoff.
-- **Era comparisons.** Report paired improvement (baseline loss minus model loss) by season and the equal-weight mean across covered evaluation seasons. Break out the [2023 first-down clock change](https://www.ncaa.org/news/media-center-football-timing-rules-approved-for-divisions-i-ii/) for pace and [2014 and 2024 playoff changes](https://collegefootballplayoff.com/sports/2026/8/10/cfp-history) for postseason studies. Compare the full eligible training pool with the last three eligible training seasons on identical games. Flag single-season evidence.
-- **Coverage.** Predeclare the fields and timestamp quality each hypothesis requires. Report missing seasons and game counts by reason. Preserve unquoted games in football metrics. Do not replace missing years after seeing performance or use reconstructed times as proof of live availability.
-- **Verification.** Persist training and evaluation game IDs and seasons for every fold. Assert exact season membership, disjoint game IDs across roles, and training labels available strictly before the cutoff. Check that January bowls stay with their season. Changing a held-out result must leave fitted parameters and all earlier forecasts unchanged. Verify that a later forecast can reflect that result once it becomes visible.
+- [x] M00 Show possession, play type and official result at a glance
 
-### Local research data
+**Goal** Understand any play from the feed row or selected-play panel without reading the provider's full description. See how the play changed the offense's chance to win the game. Apply the change to historical games first. Reuse the same presentation in Live and Replay.
 
-Run from the repository root with the existing private archive. A fresh clone includes the fitted research models and aggregate scores in [the zoo](../zoo/). Keep downloaded data, provider manifests, generated tables and custom runs under ignored `.local/`. Use `--base PATH` for a separate workspace with the same `data/` layout.
-
-1. After acquisition or a code change, run `uv run --locked python -m satlab.domains.cfb.research build`. Inspect changed source manifests before rebuilding. It checks recorded hashes, publisher digests where present, file formats and table constraints. Each successful build publishes a version under `.local/verified/` and updates `CURRENT` last. A failed build leaves the previous version intact.
-2. Before an experiment, run `uv run --locked python -m satlab.domains.cfb.research verify` or call `from satlab.domains.cfb.research import verified_tables` and `tables = verified_tables()`. Use the returned directory and record `tables.parent.name` with the experiment. Verification rechecks input bytes, table hashes and schemas, manifest ID and build code. Investigate drift before rebuilding. The version's `manifest.json` contains counts, checksums and exclusions.
-3. Read only the required Parquet columns. Treat the archive as reconstructed. Hash equality establishes file identity. Each study still needs join, availability and coverage checks at its own prediction horizon.
-
-| Directory | Keys and safe use |
-|---|---|
-| `football/` | Join `games`, `labels` and `coverage` on `season, game_id`. Games require two FBS teams and a final. Conflicting NCAA finals go to `quarantine`. Filter `ncaa_confirmed` to require agreement. Coverage and labels are retrospective. Play and drive keys extend the game key with `game_play_number` and `drive_id` respectively. Missing events do not remove a valid game. |
-| `football/folds.parquet` | Select one `evaluation_season`, then `role` (`train`, `evaluation`, `stress`). Use `recent_training_pool` for the shorter fit. Membership alone cannot certify label availability. Exclude unconfirmed timing from live claims. |
-| `box/` | `team_box` adds `team_id`. Offensive `player_box` adds `athlete_id, category` to the team key. Check for partial boxes and inspect `quarantine`. Use earlier games only for pregame features. |
-| `markets/` | Join Polymarket winner marks to references by `token_id`. Preserve resolution and side. Verify a separate game mapping before comparing forecasts. Marks lack executable depth and receipt times. ESPN home spreads exclude defaults, missing values and inconsistent signs. They have no quote time. |
-| `weather/` | ASOS observations and GFS MOS forecasts use different station IDs. Check venue, distance, historical station coverage and publication delay before joining. Observations describe realized conditions. Forecast runtime alone cannot prove availability. |
-
-Source files outside these exports, including recruiting, transfers, rankings and depth charts, remain research inputs. Inventory checks do not certify their identities, dates or fitness for a model. Review [SportsDataverse attribution and upstream conditions](https://github.com/sportsdataverse/sportsdataverse-data/blob/main/DATA-USE.md) and each source's terms before redistribution.
-
-#### Optional news features
-
-- Put each source batch under `.local/news/data/<batch>/` with `pregame_headlines.parquet` and `manifest.json` containing `sha256` and `rows`. See [the football adapter](../src/satlab/domains/cfb/news.py) for required fields. Preserve the publisher, canonical URL, retrieval time, match evidence and original timestamp with timezone. Match the exact participants and kickoff to one game within 30 days. Exclude ambiguous, undated and postgame content at acquisition. The validator rejects conflicting records. Treat the retrieved headline as reconstructed even with an original publication time.
-- Run `uv run --locked python -m satlab.domains.cfb.news build`, then use the same command with `verify` or `replay --minutes 90`. Replay includes all games in sampled seasons, saves the feature partition and reports visible coverage. The news version pins its football input. A new football version requires a new news build.
-- For an existing CFB experiment, use `attach --home PATH --snapshot ID` on the news command. Supply the returned child snapshot to the experiment. Use `features: [form, elo, news]` and compare against `[form, elo]` on the same child, games, model and splits. The adapter requires matching schedule keys, provider team IDs and kickoff times. Keep news out of default models until it improves held-out results. Compare coverage-only columns against coverage plus tone to detect publisher selection effects.
-- The [shared feature](../src/satlab/core/news.py) uses only visible stories published in the seven days before each decision. It deduplicates normalized headlines per subject and group. The football adapter excludes game-day guides. For each side, count visible previews, average English VADER compound tone, and measure hours since the latest publication. Zero articles yields missing tone and age. A neutral headline scores zero. A disclosed edit delays availability until the edit time. Unknown receipt and headline history prevent live claims. Team communications can reflect promotional language. Never call a network model inside replay or fitting.
-
-### Batch 1 and local dashboard
-
-- **Check the published models** with `uv run --locked python -m satlab.domains.cfb.batch verify --output .`. This verifies the catalog, archive and individual fitted states without football data. The 24 variants across eight seasons and two training pools produce 384 runs. Identical states share an archive entry. These research versions have no production alias.
-- **Rebuild with the local archive** using `uv run --locked python -m satlab.domains.cfb.batch run`. The default destination is `.local/batch1`. Training refuses to overwrite existing output. To test a longer publication delay, append `--output .local/batch24 --delay-hours 24`. The runner checks every saved model against its held-out predictions before publishing. Repeat that check with `uv run --locked python -m satlab.domains.cfb.batch replay`. Pass the same `--output` for an alternate batch.
-- **Open the dashboard** with `uv run --locked python -m satlab.lab` and visit [127.0.0.1:8765](http://127.0.0.1:8765/). The loopback server requires the matching private archive and local batch. It checks the input hashes at startup. Use `--output` to select another batch. Choose a task, metric, pool and season under **Models**. **Features** shows input distributions and missingness by team and season.
-- **Games** opens a matchup picker. Search by school or filter by season, home team, away team, play coverage and neutral site. **All games** opens the paginated schedule. **Inspect games** from a model or completed job limits the choices to evaluated games. Select a matchup to load the field and play feed. Use **Change game** to browse without leaving the replay. Home attacks right. The field shows recorded spots. Play descriptions, EPA and final scores are retrospective.
-- **Change model** in **Win chances** compares pregame forecasts for the selected matchup. Compare models within the same training history and evaluation season. Margin error measures the average miss in points. Use the Brier score under **Models** to compare win probabilities. Lower values are better for both metrics.
-- **Win chances** converts the pregame margin and fitted residual scale to a fixed win probability. Changing models preserves the selected play. A separate logistic model estimates the home win probability before eligible regulation snaps using the score, clock, possession, field position, down, distance, venue and pregame Elo. Drive probabilities refer to the outcome of the selected drive. A missing estimate is never treated as 50%.
-- **Fit the in-game models** after the batch with `uv run --locked python -m satlab.domains.cfb.in_game`. This builds one model per evaluation or stress season in `.local/batch1/zoo/in_game/` from earlier eligible seasons. The reported log loss and Brier score weight games equally. No estimate is shown for overtime, kickoffs or incomplete states. These retrospective estimates do not use the current play's outcome. Verify the eight published versions separately with `zoo.verify(Path("zoo/in_game"))`. For inference, `in_game.predict_game` takes the local batch path, season, game ID, home team ID and verified game plays. It returns home win probabilities keyed by play number.
-- **Train & evaluate** queues a background fit with the selected feature set, estimator, parameters, seed, holdout and history. The worker scores the registered control on identical rows and reports the change in primary loss after shuffling each input. Repeated tuning on a holdout makes that season exploratory. Keep the server running until jobs finish. Interrupted jobs show as failed on restart.
-- **Save to zoo** copies a completed job into `.local/batch1/zoo/custom/<job_id>/` with its fitted states, settings, diagnostics and held-out predictions. **Saved models** reopens it in the matching season and pool. Single-season fits stay out of historical means. **Save CSV to zoo** writes the leaderboard under `.local/batch1/zoo/exports/`. Only reviewed `catalog.js` and `models.zip` belong in the repository's `zoo/`.
-
-Load a published model in Python with a Polars frame containing the named numeric inputs. For a passer model, include all candidates for each `game_id, team_id` group, including candidate 0.
-
-```python
-from pathlib import Path
-from satlab.core import zoo
-from satlab.models import portable
-
-state = zoo.load(Path("zoo"), "margin/t02/2025/full")
-features = state["columns"]
-predictions = portable.predict(state, frame)
-```
-
-**Evaluation details.** The pregame cutoff is 90 minutes before scheduled kickoff. Prior game results become visible 12 hours after kickoff by assumption. For margin and regulation totals, the latest eligible training season supplies forward residuals for uncertainty estimates. The margin ensemble fits normalized nonnegative weights on that same inner split and refits the five component models on all eligible training rows. Gains use 2,000 paired resamples of weeks and equal weight per game within season. The historical mean weights each primary season equally and excludes 2020.
-
-| Task | What the score measures |
-|---|---|
-| Margin (T01, T02) | Absolute error in home points minus away points against an Elo baseline. |
-| Pace (D01) | Regulation total points CRPS versus fixed pace. The models combine predicted possessions with historical scoring rates. |
-| Drives (D02) | Eight-class log loss conditioned on observed regulation drive starts. These inputs become known during the game. |
-| Passer (R01) | Log loss for the first-half pass-attempt leader. Candidates come from the previous eight team games within 400 days plus an unseen option. This target cannot establish lineup or injury knowledge. |
-
-Historical scores measure predictive performance. Profitability requires separate evidence on executable prices, timing, fees and fills. Football inputs include ESPN data from [SportsDataverse](https://github.com/sportsdataverse/sportsdataverse-data) (sportsdataverse.org, CC BY 4.0) and NCAA score checks. The pipeline filters, joins and transforms the source records into features, fitted models and aggregate statistics.
-
-## Phase 1 — Establish trustworthy inputs
-
-- [x] M01 Run a real baseline from the command line
-
-**Goal** From an empty workspace, load a small regression dataset, learn a prediction on earlier rows, and score later rows. No football code required.
-
-**Spec** Sections 1 and 9 of the [research reference](research/PROJECT_SPEC.md). Use Python 3.12 and uv. The installed system Python may differ.
+**Spec** Read `src/satlab/domains/cfb/replay.py`, `src/satlab/static/lab.js` and `src/satlab/static/lab.css`. Keep the field and Win chances visible. Preserve original descriptions and source fields so an ambiguous result can be checked.
 
 **Build**
 
-1. Create `pyproject.toml` with hatchling, package `src/satlab`, script `satlab = "satlab.cli:main"`, `requires-python = ">=3.12,<3.13"`, and dev dependencies pytest and Ruff. Set pytest testpaths to `tests`. Use argparse, pathlib and json from the standard library. Add Polars for tabular IO. Generate `.python-version` with `uv python pin 3.12`, then `uv lock` and `uv sync --locked`. Track `uv.lock`. Ignore `.venv/`, `.local/`, `.env`, build outputs, bytecode and tool caches. Keep the skill tracked.
-2. In `core/contracts.py` implement key, UTC, uniqueness and finite-number validation. In `models/baselines.py` implement a fitted constant mean regressor. In `core/metrics.py` implement `mae(actual, predicted)` with equal non-empty lengths. The baseline CLI passes only training targets to fit. Keep IO out of both functions.
-3. Create `fixtures/baseline.csv` with columns `row_id,decision_at,label_available_at,target`. Use IDs a,b,c,d on consecutive days January 1–4, 2025 at 12:00Z with labels at 13:00Z on the same day. Targets 2, 6, 9, 3. Command `baseline fixtures/baseline.csv --cutoff 2025-01-03T00:00:00Z`. Train on rows with both decision and label before cutoff. Score decisions at or after it. Return `{"train_ids":["a","b"],"evaluation_ids":["c","d"],"mean":4,"predictions":{"c":4,"d":4},"mae":3,"exclusions":{}}`. Count unavailable training labels under `late_label`. Error envelope `{"error":code,"key":key}` uses `duplicate_id`, `invalid_time`, `invalid_number`, `empty_training` or `empty_evaluation` and the ID, ID.field or cutoff as applicable.
-4. Use subprocess tests with `sys.executable -m satlab.cli` as well as the installed command. Exercise paths containing spaces. Do not generate a guessed answer from the example filename.
+1. Give each row a consistent hierarchy. Show quarter and clock, possession at the snap with team abbreviation and direction, play type, and official result. Include down/distance and starting spot in the compact context line. Use ordinary labels such as **Rush**, **Pass incomplete**, **Sack**, **Punt**, **Touchdown**, **Turnover**, and **No play**. Use team labels and text alongside color. Show explicit possession changes, for example **MIA → VT · Interception**. A kicking team and receiving team are roles separate from ordinary offensive possession. If the source cannot establish a field, show it as unknown. Do not guess from the last team mentioned in the text.
+2. Separate the attempted action from the enforced result. For the request's example, display **MIA · Rush · No play**, then **Holding on MIA · 10 yd · ball at VT 34** when those facts are supported. Preserve the attempted 5-yard gain in the full description, never as credited yardage. A nullified play gets no gain arrow and no turnover or score badge from the nullified action. Show the enforced spot when known. A declined penalty leaves the credited result visible. Offsetting penalties, uncertain enforcement, and administrative entries get their own labels. Never advance the score or possession based on text alone.
+3. Prefer structured provider fields. Add one small normalizer if the archive lacks reliable result fields. Use narrowly scoped text markers for cases such as an explicit “NO PLAY” and a clearly marked penalty. Record which values are inferred from text. Keep the original description in a **Full description** disclosure. Escape it. Keep separate before and after fields so M02 can reuse the schema without creating new inference inputs.
+4. Keep the feed visually scannable on desktop and mobile. Keep the current play, focus, filters and model selection when opening the description. Render each row from its normalized data once per list change. Advancing updates the current row, field and selected-play summary without refetching the game or rebuilding the entire feed. Review possession and result order at both required viewport sizes.
+5. In the selected play show **[Offense] win chance**, the current pre-snap estimate and the estimate before the immediately following snap in the original feed, and the signed difference in percentage points. Show the team and a compact delta in the feed row. For both values use the same in-game model and the team that had the ball at the start of the selected play. Convert home probability to its complement for the away offense, including on turnovers. Keep the fixed pregame model separate. Use the original ordered plays even when the view is filtered. When offense or either estimate is missing, a snap is missing, or the next source row has no eligible state, show that the change is unavailable. Do not skip ahead and attribute multiple plays to one. Label the comparison **Before play → Next snap** so users know it compares two recorded states.
 
-**Verify**
+**Verify** Use `tests/acceptance/test_live_m00.py` with a tiny historical game fixture served through the actual loopback API. Provision the browser in this phase under the shared dashboard contract.
 
-- `test_baseline_future_labels` expects mean 4, c=4, d=4 and MAE 3. Change c to 19. Predictions must be identical and MAE must become 8. Mixing both sets during fitting must fail.
-- `test_baseline_late_label` sets b's label time exactly at cutoff. Fit only a, predict 2, exclude b from evaluation, and get MAE 4. Reverse the input order and compare keyed results.
-- `test_baseline_invalid_input` runs independent duplicate-ID, naive timestamp, nonfinite target and empty-training examples. Confirm specific errors and exit codes 2, 2, 2 and 3 with no fabricated score.
+- `test_play_summary_nullified_rush` Feed the quoted Miami rush and holding example. Verify MIA possession, attempted rush, no credited gain, enforced spot at VT 34, and unchanged score. The preserved source description still contains the attempted gain.
+- `test_play_summary_result_variants` Cover a declined penalty with a credited gain, a live interception, a nullified turnover, a kickoff, and unknown possession. Verify displayed sides, labels, field markers and credit match the official result.
+- `test_play_summary_dashboard` On desktop and mobile, compare normal runs and passes with the no-play penalty. Verify concise rows, keyboard disclosure, no added game fetch when stepping, and preserved cursor and model selection. Use an away turnover with home probability moving from 25% to 65%. The row must show the away offense's 75% to 35% change of −40 percentage points, even when a filter hides the next snap. Check the unavailable case when either estimate is missing.
 
-- [x] M02 Persist immutable data and replay corrections
+## Phase 1 — Record games and books
 
-**Goal** A data revision can change the next decision without altering an earlier replay.
+- [ ] M01 Record one slate and recover a stopped recorder
 
-**Spec** Section 5. One local writer. Use Polars and standard file APIs. Add DuckDB only if a measured join warrants it.
+**Goal** Start collection once, discover eligible games and matched markets, and see gaps without opening a game.
 
-**Build**
-
-1. Implement `core/store.py`. Normalize facts as `source, key, revision, event_at, published_at?, received_at, ready_at, payload, provenance`. Revision is a nonnegative source order within a key. Record observed receipt and processing separately, require `ready_at >= received_at`. Use `max(ready_at, published_at)` for visibility, ignoring null publication. Quarantine inconsistent or ambiguous revisions. Reconstructed inputs use an explicit assumed availability and separate provenance. No silent fallback.
-2. Validate `(source,key,revision)` uniqueness. Exact repeat is a no-op, differing content for the same identity is an integrity conflict. Canonicalize payload, sort, hash logical rows plus schema and parser versions. Write Parquet into a temporary sibling folder, validate on read, and publish a manifest last with row count, content ID, byte checksum, provenance and parent IDs. Readers accept only complete, checksum-valid manifests. Reject path traversal and unsupported schema versions.
-3. In `core/replay.py` implement `as_of(snapshot, requests)` for `row_id, source, key, decision_at`. Filter visible revisions per request first, then choose the highest visible source revision. Retain unmatched rows and a reason. An explicit tombstone yields missing, never a revived old value. Preserve the selected fact ID and known time. Use a slow per-request reference in tests against the vectorized implementation.
-4. Provide `snapshot import fixtures/revisions.jsonl` and `snapshot replay --id ID --at 2025-01-01T10:05:00Z`. The fixture has key x, revision 1 value 7 ready at 10:00Z, revision 2 value 11 published at 10:01Z but ready at 10:06Z. Use a different source with the same key as a distractor. Replace ID with returned snapshot ID.
-
-**Verify**
-
-- `test_revision_visibility` queries before 10:00, exactly 10:00, 10:05, 10:06 and after a new tombstone. Expect missing, 7, 7, 11, missing for x. A join on publication alone fails.
-- `test_snapshot_integrity` imports the same facts reversed and with exact duplicates. Assert identical logical ID and values. Change one byte in a copied data file and require a checksum failure before replay. Also reject a conflicting revision.
-- `test_replay_matches_reference` compares shuffled multi-key requests with a simple independent Python loop over at least 100 seeded generated histories. Include delayed lower revisions, unknown keys and identical timestamps from distinct sources.
-
-- [x] M03 Adapt football data without polluting the core
-
-**Goal** Import an explicitly supplied play file and schedule, map teams, build pregame decisions, and keep labels and exclusions separate.
-
-**Spec** Sections 4–5, 8 and Appendix A. Support a local SportsDataverse-style Parquet input and normalized schedule CSV. Files in the reference are candidates. Test with invented data. Never download during tests.
+**Spec** Research sections 5, 7 and 8. Read `core/store.py`, `core/publication.py`, `markets/contracts.py`, `markets/archive.py` and `lab.py`. For the earlier provider, inspect `Desktop/CS599-AAI/HW1/src/market_agent/providers/game_state.py` if present. Relevant entry points are `SportsStateClient`, `_football_situation` and `_espn_play`. The second checkout is optional. Implement the data adapter inside Saturday Labs.
 
 **Build**
 
-1. Add `domains/cfb/source.py`, `identity.py` and `decisions.py`. Map `game_id, game_play_number, homeTeamId, awayTeamId, homeFinalScore, awayFinalScore, period, wallclock`. Retain raw source IDs and parser version. Validate one consistent final score pair per completed game. Do not sum final scores by play. Deduplicate identical play identities, quarantine disagreements, and account for missing fields and missing games.
-2. Use a schedule with `game_id, revision, ready_at, kickoff_at, home_id, away_id, home_division, away_division, neutral, status`, and separate outcome availability. Canonical alias table keyed by provider, raw ID and effective interval. Use exact IDs, flag overlaps. Primary cohort is two FBS teams, with mixed or unknown divisions reported separately. A neutral field disables the home bonus. Quarantine reversed participants unless explicitly mapped.
-3. Generate `pregame_margin` rows with group = game, subject = home, target = home final minus away final. Derive `row_id` from domain, game, subject, task, horizon, scheduled revision and decision time. At each revision emit only checkpoints falling in its validity interval [ready, next ready). Preserve already issued forecasts through postponements. Never create retroactive decisions. Use horizons 4320, 1440, 90, 30, 5 minutes. Label unresolved and canceled games explicitly. For historical final-only data require `--reconstructed` plus a documented delay assumption. Exclude such records from observed performance.
-4. Add `cfb import --plays PATH --schedule PATH --outcomes PATH --aliases PATH` and `cfb decisions --id ID --minutes 90`. Return snapshot IDs and counts by reason. Include a deterministic `fixtures/cfb/` generator, with a small hand-worked case and an expandable season fixture. Use no market columns in model features. Verify source permissions before adapting a real sample. An absent provider key cannot prevent local development.
+1. Add `core/journal.py` and `core/recording.py`. Separate capture envelope, parser output and event commit. Under `<home>/recordings/<id>/` store SQLite tables for sessions, packets, events, cursors and issues. Save packet source, request/connection ID, receipt, readiness, status and content digest. Store permitted raw bytes by digest. Events include local sequence, kind, source, entity key, optional game, revision, upstream sequence if present, times, payload, digest and tombstone. Index by game, contract and visibility. Validate local paths and schema versions.
+2. Commit packet events, issues and cursor in one transaction under a single writer lease. Record health for identical polls without adding duplicate plays or executable inventory. On restart acquire the lease and resume at the committed cursor. Reconnect with a full snapshot. Record gaps on backpressure, timeout, rate limiting, disconnect, disk failure or malformed data. Invalidate affected projections until resynchronized. Bound queues and bytes with visible counters.
+3. Add `domains/cfb/espn.py`. Discover via the public ESPN college-football scoreboard. Use local date, timezone default America/Denver, adjacent UTC dates, and groups 80/81 to reconcile FBS/FCS cross-listings. Detect truncated replies. Store scheduled/active/halftime/final/postponed/cancelled lifecycle. Preserve football season across January bowls. Forecast coverage starts with two verified FBS teams. Use one `summary?event=<discovered_id>` request for state and drives. Confirm event and participant IDs, sides and kickoff. Preserve numeric `start` and `end` positions, score, clock and original play ID. Deduplicate overlapping snapshots. Append content revisions when a play changes. Missing plays in a partial window remain. An explicit removal or two complete snapshots confirming removal can append a tombstone.
+4. Add read-only adapters under `markets/feeds/`. Use public REST books for Kalshi and the public market stream for Polymarket. Start from a full snapshot. Apply documented level updates, handling zero size as removal for absolute sizes. Sequence or checksum gaps invalidate the book until resync. Retain bids, asks, sizes, timestamps, suspensions, trades and settlement revisions. A trade supplies no displayed depth. Use Decimal. For complementary Kalshi binary books, derive the YES ask and size from the best NO bid and its size. Preserve the original offer identity. Confirm current schemas at implementation time. [Kalshi public data](https://docs.kalshi.com/getting_started/quick_start_market_data) · [Kalshi books](https://docs.kalshi.com/getting_started/orderbook_responses) · [Polymarket real-time data](https://docs.polymarket.com/market-data/realtime-data)
+5. Match using canonical team crosswalk, exact participants, football season and scheduled kickoff within a configured 30-minute tolerance. Crosswalk IDs come from upstream, never guessed from names. Require a unique match and verify full-game winner terms, team side, overtime, push/void rules, payout currency and settlement authority. Preserve source rule evidence and mapping revision. Quarantine conflicts and display unmatched games.
+6. Use explicit start/stop. Initial settings are 60-second discovery, 5-second polling for active football and REST books, four concurrent requests per host, 10-second timeout and bounded retry honoring provider limits and Retry-After. Cover the discovered slate subject to configured limits. Record missed polls. End active collection on finals after a short reconciliation window. Keep unresolved settlement tracking independent. Implement `record start --config PATH --date YYYY-MM-DD`, `record status --id ID`, `record stop --id ID` and `record demo --scenario saturday --id demo01`. The demo IDs and event boundaries are deterministic.
+7. Put **Feed status** in the dashboard. Show active game count, matched markets, latest receipt and source errors. Start or stop explicitly. Two tabs share one recorder. An offline demo (`python -m satlab.lab --demo --base PATH --port 0` under locked uv) serves fixture data through the real API and cannot start external collection.
 
-**Verify**
+**Verify** Use `tests/acceptance/test_live_m01.py`. Demonstrate that blindly appending overlapping drives fails the revision test.
 
-- `test_margin_and_cohort` uses 4 plays with a 31–17 final, one duplicate, a mixed-division matchup and a conflicting final elsewhere. Expect one eligible label +14 and exact exclusion reasons. Swap home, away and scores consistently and require −14.
-- `test_postponed_decisions` moves a 20:00 game to 22:00 at 18:45 UTC. Retain the 18:30 checkpoint and emit 20:30 for the new revision. Moving the revision to 18:00 must remove the old checkpoint. No duplicate group across train and evaluation later.
-- `test_missing_identity_and_result` introduces overlapping aliases, an unfinished game, and a record without receipt time. Confirm alias quarantine, a forecastable row with no final target, and explicit separation of reconstructed data from observed data.
+- `test_live_record_slate` Deduplicate a 13-game slate across adjacent dates, keep a January bowl and reject a market with swapped sides. Preserve unmatched football games.
+- `test_live_record_recovery` Save a play, its duplicate and a correction. Replay old and new values. A partial window preserves the play. Kill a write between event and cursor operations and recover without duplicated rows.
+- `test_live_record_books` Derive 0.58 ask for three from a complementary 0.42 bid. Delete an absolute-size level at zero. Drop actionable quotes after a gap, then restore after a valid full snapshot.
+- `test_live_record_dashboard` A timeout or 429 leaves a visible reason and valid scores from the other feed. Start and stop from two tabs and verify counters after restart. Reject cross-origin commands. Assert no external calls in offline mode.
 
-## Phase 2 — Build the research loop
+## Phase 2 — Forecast live games
 
-- [x] M04 Calculate reusable features as of each decision
+- [ ] M02 Show a selectable live matchup with frozen model forecasts
 
-**Goal** Use the same feature functions for historical training and single-row inference. Reject unavailable inputs and preserve why a value is missing.
+**Goal** Display the field, clock and our probabilities. Identify when each estimate was produced and the evidence behind it.
 
-**Spec** Sections 3 (T01, T04) and 5. Reuse M02 visibility and M03 keys. Keep features independent of target assembly.
-
-**Build**
-
-1. In `core/features.py` define a frozen `FeatureSpec(name, version, inputs, outputs, compute)`. Resolve a dependency graph by depth-first traversal with cycle detection and stable ordering. Each function gets decision keys, declared visible fact views and upstream features only. Require explicit output names and dtypes. Reject extra columns, duplicate or lost keys, future input timestamps, and output collisions. Never pass the label table into a feature callback.
-2. Implement `build_features(decisions, snapshot, names)` returning one keyed row per request, feature values, missing flags, and maximum availability of each input group. Restrict the model matrix to declared numeric outputs. Use the same entry point for one decision and a batch. A missing feature retains its row. Model-specific imputation happens after splitting.
-3. In `domains/cfb/features.py` emit signed margins from each team's perspective for completed prior games. Sort by event time then stable game ID, choose latest visible revision per game, exclude the current game, and use the last five. Define `form_diff` = home mean margin minus away mean, `prior_count_home`, `prior_count_away` and `home_edge` = 0 neutral or 1 home. Cold starts have null means and count zero. Team form is a baseline, not an opponent-adjusted rating.
-4. Compute chronological Elo with initial 1500, home adjustment 55 unless neutral, K=20, `p=1/(1+10^(-(home+adjustment-away)/400))`. Update both ratings from pregame values by ±20 times (home result minus p), ties 0.5. Respect known results only. Recompute visible history after corrections in the reference path. Expose adjusted rating delta and probability. These constants are versioned starting assumptions.
-5. Cache immutable partitions by source snapshot, decision IDs including times, feature versions, implementation hash, sorted parameters and schema version. Reuse M02 checksums. No cache hit across changed inputs. Command `features --id ID --task pregame_margin --groups form,elo` returns materialized feature ID and coverage by feature.
-
-**Verify**
-
-- `test_form_as_of` uses visible home margins +7 and −3 and away +6. Expect −4. Add a future +50 result and alter the current final. Earlier form stays −4. Delay the −3 result and expect +1. Check nulls for an unseen opponent.
-- `test_elo_replay` gives equal teams one neutral home win, expecting 1510 and 1490. A later correction reversing that winner swaps those values only after it is ready. Equal-time decisions cannot observe each other's unresolved outcomes.
-- `test_feature_batch_parity` compares keyed single and batch outputs on shuffled requests, including nulls and lineage. Change feature version or source revision and require a cache miss. Reject a cyclic pair and a feature returning a future fact.
-
-- [x] M05 Create leakage-resistant folds and trustworthy scores
-
-**Goal** Produce fold membership and independently checkable scores for regression, binary outcomes and sampled distributions.
-
-**Spec** Sections 5–6. All comparisons use the same eligible keys, horizon and outcome version.
+**Spec** Read `domains/cfb/strength.py`, `in_game.py`, `cohorts.py`, `scoring.py` and `replay.py`. Historical `predict_game` ties the game season to its fit and joins archived rows. Live inference needs an explicit pinned artifact and schedule-only context.
 
 **Build**
 
-1. In `core/splits.py` accept a decision frame, versioned labels, ordered non-overlapping UTC intervals `[start,end)` and `score_as_of`. A group trains only if all of its selected decisions precede start and training labels are available strictly before start. Use only revisions visible then. A test group must fit entirely in the interval. Exclude groups straddling boundaries with reason `cross_boundary`. Score later using labels available by score_as_of. Retain unresolved predictions. Reject empty usable folds and an overlapping schedule.
-2. In `core/metrics.py` align by row ID before arithmetic. Reject duplicates, out-of-range probabilities, target mismatches and missing predicted IDs without explicit abstentions. Compute MAE, Brier, natural-log loss (clip for logarithms only to [1e-12, 1−1e-12]), and empirical CRPS = mean absolute error of draws relative to truth minus half the mean absolute difference of all ordered draw pairs including self. Use a sorted O(n log n) calculation for CRPS and a brute-force test oracle.
-3. Average losses within each group first, then across groups. Report own coverage and paired coverage, reasons for exclusions and paired baseline loss minus challenger loss. Positive improvement favors the challenger. Compare like tasks only. Bootstrap paired group differences with replacement, seed 42, 2,000 replicates, 2.5th and 97.5th percentiles. Mark fewer than two groups insufficient for intervals. Use block resampling by week for highly dependent studies.
-4. Return train, evaluation and exclusion tables with fold, row and group IDs, label revision and cutoff. Save explicit fold assignments for all candidate models. Add `split --id ID --windows configs/windows.json` using a committed three-window example synchronized with the season fixture.
+1. Add a pure `domains/cfb/live.py` reducer and forecast adapter. Retain last completed play separately from current situation. Store score, period, clock, possession, down, distance, yards to goal, absolute spot, drive/snap identity, availability and parent event IDs. Home attacks right, so a home offense with `y` yards to goal is at `100-y` and an away offense is at `y`. Verify coordinates, especially after turnovers.
+2. Prefer a coherent current situation from the same response as its state. Use a completed play end for the upcoming snap only when clock, possession, score and drive agree. Backfilled states are retrospective. Never use the scoring play's after-score as its before-score. Skip administrative plays, kickoffs, conversions, review, conflicting state and overtime. Resolve zero distance to goal-to-go only when confirmed by context. Use the existing in-game input bounds. Do not interpolate the clock for decisions.
+3. Pin the exact zoo ID, state digest, feature schema, calibration and fit availability per session. Pick the fit independently of the live season. The latest existing in-game fit is labeled 2025, with training through 2024. Reuse it only after checking compatibility. Derive pregame Elo and home-field context by exact game/participant ID or replay strength with a schedule-only row at kickoff minus 90 minutes. Preserve pending schedule rows in the ordered replay and mask later outcomes. Historical reconstructed context retains its documented delay and provenance. A late computation cannot become an original pregame prediction.
+4. Share the historical feature transformation and model coefficients. Use `portable.predict` and the original margin-to-probability transform for pregame odds. Use the separate logistic model in regulation. Persist per state revision, horizon, model digest and context digest. Store decision cursor, feature hash, processing completion and output time. Deduplicate repeated snaps. Keep stale async outputs out of the current view. Log forecast omissions with reasons.
+5. Add local Live games and game detail APIs with cursor-based updates. Select a game explicitly. Display **Pregame**, **Before next snap**, model version and last valid update. When disconnected, inconsistent or over 15 seconds from the last valid active response, pause forecasts and show the last estimate as history. Unknown provider lag stays visible. Changing the displayed model preserves the current play.
+6. For actual live qualification, capture an active game from pregame through final and measure usable-state coverage, corrections, receipt lag where source time is verifiable, and time from receipt to ready forecast. Report p50/p95 and denominators. An HTTP roundtrip measures request time. Keep **Live timing unverified** until active evidence supports it. Allow offline acceptance without an active game.
 
-**Verify**
+**Verify** Provide `live inspect --recording demo01 --game demo-a --at-seq N` with N from a named demo checkpoint. Use `tests/acceptance/test_live_m02.py`.
 
-- `test_group_embargo` places two horizons of one group across a boundary, a finalized earlier group, and another result ready exactly at start. Only the earlier finalized group trains. Move the result one microsecond earlier to include it. Future corrections cannot change training labels.
-- `test_scoring_oracles` scores y=[1,0], p=[0.8,0.25] for Brier 0.05125 and log loss −log(0.6)/2. CRPS at y=1 for [0,2] is 0.5. Compare seeded examples to the quadratic oracle. Reject p=1.1 rather than clipping it into validity.
-- `test_paired_group_weight` gives 100 repeated observations with absolute error 0 in group A and one with error 10 in B. Expect 5. Remove one candidate prediction via explicit abstention, check changed paired coverage and equal matched keys. Identical candidates have zero paired interval.
+- `test_live_context_cutoff` A delayed 42–7 result affects ratings only after availability. Compare a rebuilt context with historical features at the same cutoff, including pending schedule rows.
+- `test_live_presnap_model` A 2026 fixture uses a frozen earlier model and logit ln(3) gives 0.75. Changing the upcoming play result leaves the estimate identical. Corrupted weights or a future fit cannot score.
+- `test_live_state_freshness` Verify both field directions and Q2 10:00 equals 2,400 seconds remaining. Exercise turnover, missing score, stale response and overtime. A slow earlier forecast cannot replace the current one.
+- `test_live_game_dashboard` Select a fixture game, switch model, then advance one snap. Verify scores and probabilities change at the intended boundaries. Disconnect the feed and verify the reason and recovery.
 
-- [x] M06 Run an experiment from one versioned config
+## Phase 3 — Replay a recording
 
-**Goal** One command must fit competing models on the same folds and write enough information to reproduce the result without a notebook.
+- [ ] M03 Reproduce visible game and market state at any cursor
 
-**Spec** Sections 2, 4 and 6. T01 starts with Elo versus learned margin estimates. Keep the Bayesian variant in the research reference until separately selected.
+**Goal** Read a sealed recording offline. Pause, step, speed up and seek without changing later results.
 
-**Build**
-
-1. Add scikit-learn, NumPy, PyYAML and Pydantic via uv. In `core/config.py` validate YAML with safe loading, duplicate-key rejection, strict fields and forbidden unknowns. In `catalog.py` bind trusted task, feature, metric and estimator names. Reject unknown keys, incompatible metrics, unsupported parameters and repeated model IDs before opening output paths. Never evaluate strings as Python.
-2. Use this executable `configs/cfb_margin.yaml` example. M03's generator must produce at least two earlier rounds and games in both evaluation windows with visible prior final scores. Store all resolved defaults including decision policy and data provenance. Runtime `--snapshot` selects an immutable ID. UTC windows are data, not hardcoded season logic.
-
-```yaml
-version: 1
-experiment: T01
-variant: "001"
-domain: cfb
-task: pregame_margin
-minutes_before: 90
-features: [form, elo]
-models:
-  - {id: mean, estimator: mean}
-  - {id: elo_line, estimator: ridge, columns: [elo_delta], alpha: 1.0}
-  - {id: combined, estimator: ridge, alpha: 1.0}
-  - {id: catboost, estimator: catboost}
-metric: mae
-baseline: elo_line
-windows:
-  - ["2025-09-15T00:00:00Z", "2025-09-22T00:00:00Z"]
-  - ["2025-09-22T00:00:00Z", "2025-09-29T00:00:00Z"]
-score_as_of: "2025-10-15T00:00:00Z"
-seed: 42
-```
-
-3. Define `fit(X, y, *, seed) -> fitted` and `fitted.predict(X)` in `core/model.py`. X contains ordered, whitelisted features. Keep identity columns outside X. Attach predictions to the exact input keys, reject wrong lengths and invalid values. Implement mean, Ridge and logistic regression. Use a fitted median imputer with missing indicators, standardized numeric columns, and explicit all-null handling. Fit these only on each training partition. A one-class training set must abstain with reason or use a registered smoothed prior. Define `pregame_win` as home final greater than away, exclude ties, and predict class 1 explicitly.
-4. In `core/runner.py` call the domain builder, feature pipeline, splitter, estimator factory and scorer in that order. Instantiate fresh estimators per fold. Save `config.json`, `folds.parquet`, `predictions.parquet`, `scores.json`, `exclusions.parquet` and a manifest referencing training IDs, model versions, source and lock digests, seed, feature schema and artifact checksums. Finish atomically. Keep failed attempts distinguishable from complete runs. Store output under `SATLAB_HOME/runs/<run_id>/`.
-5. `run configs/cfb_margin.yaml --snapshot ID` returns run ID, primary score by model, paired differences and counts. Add `configs/cfb_win.yaml` with smoothed prevalence baseline `(wins+1)/(n+2)` and logistic contender, log loss, and Brier diagnostic. A smoke run must actually fit both learned estimators.
-
-**Verify**
-
-- `test_fit_is_fold_local` injects extreme values and missingness only after the first cutoff. Compare first-fold fitted statistics and coefficients against a fit on the training slice alone. Changing all test targets leaves first-fold predictions unchanged but alters scores.
-- `test_cli_reproduces_predictions` runs each YAML from a subprocess twice in clean homes using the same invented history. Keyed predictions agree within 1e-10 and manually recomputed losses match output. A signal-bearing fixture must yield different mean and learned predictions.
-- `test_config_fails_before_fit` gives a misspelled feature, duplicate YAML key, bad alpha, future label column, and binary metric on regression. Assert individual diagnostic codes and no complete result. A valid config with a single changed parameter must change its experiment identity.
-
-## Phase 3 — Prove reuse and portable training
-
-- [x] M07 Compare feature groups, tune models, and track failures
-
-**Goal** A researcher can answer which inputs helped on which games and reproduce the comparison. Adding a feature group to an experiment changes configuration only if its builder already exists.
-
-**Spec** Sections 3 (T01, M08) and 6. Treat exploratory comparisons as exploratory. No minimum winning score is required.
+**Spec** Reuse `core/store.py`, `core/replay.py` and the M02 reducer. The historical dashboard's joined finals and play text are retrospective.
 
 **Build**
 
-1. Add `core/studies.py` and `core/tracking.py`. A `study` config references a base experiment, one challenger, a list of removable groups, and a finite parameter grid. Provide `configs/form_study.yaml` using combined Ridge, `alpha=[0.1,1,10]`, removing form or Elo separately. Add one CPU CatBoost challenger for nonlinear tabular prediction with 50 iterations, depth 4, learning rate 0.05, one thread and no side files. Bound trials per fold in config. No network or automatic remote reporting.
-2. Materialize identical outer fold IDs for all runs. Within each training partition reserve its last eligible chronological block for tuning. Inner training labels must be available before the inner cutoff. Use deterministic candidate order, lowest inner loss, then simplest candidate for ties. Report insufficient inner history and use the predeclared default without searching. Refuse trial grids exceeding budget. Never choose using the outer test.
-3. Refit the selected pipeline on outer training rows, freeze its parameters and retrain once per feature group removed. Score on matched IDs. Hold the baseline prediction table fixed across ablations. Loss delta = ablated minus full. Keep full prediction, ablated prediction, group ID, both losses, and paired interval. Include one within-week shuffled feature placebo on an invented dataset. Preserve all attempted trials, including failed and negative results.
-4. Use a local SQLite index with one transaction per attempt and status `running, succeeded, failed`. Store experiment hash separately from attempt ID. Keep authoritative artifacts in M06 manifests. Implement `Tracker` as a thin event sink so an MLflow adapter can be added later without changing training. Avoid two independent registries. Provide `study configs/form_study.yaml --snapshot ID` and `compare RUN_A RUN_B`. Reject comparison if target definition, horizon, evaluation label snapshot or grouping differs.
+1. Add `record seal --id demo01`. Freeze a committed prefix, export immutable Parquet partitions by date/kind, and atomically publish a manifest pinning schema, parser/reducer versions, provenance, gap intervals, file hashes, sequence bounds and logical input digest. Training takes immutable input IDs. Preserve nullable source times and original bytes where allowed. Check file integrity before reading. Keep logical hashes independent of file layout.
+2. Add a domain-independent dispatcher with virtual clock, `step`, `advance_to`, `seek` and immutable consumer state. Live tailing and replay share reducers and timers. Tied observations obey local sequence. Recorded decisions use their recorded boundaries. In hypothetical mode process ready observations at a timestamp before timers at that time. Schedule forecast completion with pinned delay and deterministic secondary order. Timers expire during quiet intervals. UI playback speed changes rendering only.
+3. Store checkpoints by recording digest, cursor, config and code version. Include reducer, revisions, timers and each consumer's state. Restore the nearest earlier compatible checkpoint and replay forward. A corrupt checkpoint can be rebuilt. Corrupt recording data stops execution. Independent viewers and forks have independent cursors.
+4. Add **Replay** with explicit recording and game, **As recorded** or **What if**, pause/play, snap stepping, 1×/10×/60× and seek. Chart model probability and observed prices across time, with labelled axes and breaks for gaps. Clicking a point restores the cursor. Hide future text, score and settlement. Offer return to live for an active capture.
+5. Add `replay verify --recording demo01 --snapshot DIGEST`. Compare semantic hashes across processes and report first differing cursor or field. Record hypothetical outputs under separate IDs.
 
-**Verify**
+**Verify** Use `tests/acceptance/test_live_m03.py` and an offline sealed demo.
 
-- `test_ablation_finds_signal` generates independent balanced blocks where y=3x, with x and a distractor spanning all four ±1 combinations equally. Removing x must increase held-out MAE by over 2 with Ridge alpha 0.1 and 40+ training rows. Removing the orthogonal distractor changes MAE by less than 1e-8. Compare per-row errors, not importance scores.
-- `test_inner_search_isolation` perturbs only outer evaluation targets. Chosen parameters and inner losses stay fixed. Outer losses move. Include a late inner label, a deterministic tie, and the default path for insufficient history.
-- `test_trial_recovery` interrupts one real fit with malformed data. Reopen the index from a second process. Verify failed attempt attribution, recovery on corrected input, persistence of earlier completed scores, and refusal to pair different label sets.
+- `test_live_replay_ties` Score 7–3 at sequence 10 and corrected 6–3 at sequence 11 with the same timestamp. A decision between them sees 7–3. A stale revision cannot undo a tombstone.
+- `test_live_replay_invariance` Same reducer outputs and forecast hashes at all speeds and after backward seek. Expiry fires during silence. Two viewers can pause at different states.
+- `test_live_replay_integrity` Export while new rows arrive and prove only the pinned prefix was read. Alter one Parquet value and require rejection. Seek before final and confirm no final or settlement is exposed.
+- `test_live_replay_dashboard` Step across a touchdown and rewind via its chart. Check score, clock, text and prices at each position. Missing prices leave a usable field.
 
-- [x] M08 Run the same platform on retail demand
+## Phase 4 — Simulate decisions and fills
 
-**Goal** Train a forecasting model with no football inputs or football imports. This is the acceptance test for platform reuse.
+- [ ] M04 Simulate strategies against delayed, finite books
 
-**Spec** Sections 1, 4 and 9. The second domain is a small portability test only. It has no product roadmap.
+**Goal** Select a recording, model and strategy, then explain each abstention, cancellation and simulated fill.
 
-**Build**
-
-1. Add `domains/demand/`, one catalog registration, `configs/demand.yaml` and a deterministic generator. Represent an observation as store, product, UTC sales day, units sold and receipt time. Predict next-day units at midnight UTC. Group all rows for the same target day to keep products together. Use subject = store/product and horizon = one day. Have at least two stores, two products and 42 days, with repeated weekly patterns. No actual retail data required.
-2. Use the M02 ledger and M04 feature interface. Add same-weekday lag of seven days, trailing mean of the last seven known daily totals, day of week and count of visible days. Exclude the target day. Missing days are unknown. Preserve true zero sales. Corrections become known on receipt. Reuse MAE, mean and Ridge, M05 folds, M06 CLI, M07 comparisons and the same manifest format.
-3. Keep domain selection in the composition root. If shared code assumes a season, game, score, fixed horizon, or binary outcome, replace the assumption with the smallest domain-neutral contract and rerun all football checks. Register builders lazily so demand can run without importing CFB. No copied training, cache, split or metric implementation.
-4. Provide `demo demand --seed 42` returning snapshot and run IDs. Execute `run configs/demand.yaml --snapshot ID` using the returned ID without regeneration. The demo is a thin wrapper around the ordinary commands.
-
-**Verify**
-
-- `test_demand_lag_by_entity` uses distinct products with the same dates. One has lag 0 and the other 12. Delay receipt of 12 past the cutoff and expect null only on that key. Change current-day sales and require unchanged inputs.
-- `test_domain_independence` runs demand in a clean interpreter with a Python import hook rejecting CFB imports. Recompute MAE by day from emitted predictions and raw labels and confirm real nonconstant predictions. Then run CFB under the reverse restriction.
-- `test_domain_cache_separation` reuses an identical raw ID, timestamp and feature name in two domains with different calculations. Execute in both orders against one cache. Assert exact independent outputs and no reuse of another domain's fitted artifacts.
-
-- [x] M09 Train on CPU, GPU, Colab or HPC from one experiment definition
-
-**Goal** Run a small neural regressor on an available device, export a portable bundle, resume training, and compare predictions on CPU. The same command and schema must work without an accelerator.
-
-**Spec** Sections 4 and 9. At planning time the laptop reported an NVIDIA RTX 3070 Laptop GPU with 8 GiB. Detect runtime capability. Do not infer CUDA support from the device name. Colab with education credits is optional.
+**Spec** Extend `markets/paper.py` and `contracts.py`. Existing paper replay is pregame-only and stops at kickoff. Preserve that path and its tests. Add explicit in-game eligibility.
 
 **Build**
 
-1. Use the optional `gpu` extra for PyTorch. Check the [PyTorch wheel matrix](https://pytorch.org/get-started/previous-versions/) against the Python, OS and driver before changing the lock. Keep heavy imports lazy. In a dedicated PowerShell session set `$env:UV_PROJECT_ENVIRONMENT = '.venv-gpu'`, then run `uv sync --locked --extra gpu` and `uv run --locked --extra gpu python scripts/check_accelerator.py --device auto`. Keep ordinary pytest independent of CUDA. Implement a CPU reference forward pass in NumPy for exported weights.
-2. In `core/device.py` accept `auto|cpu|cuda`, runtime precision, seed, batch size and memory budget. Explicit CUDA requests must fail clearly when unavailable. Auto may select CPU with a recorded reason. Record actual tensor device, Python/library versions, GPU name, driver, peak allocated memory, wall time, rows/sec and seed. Exclude timings from model identity. Do not modify machine drivers or global Python.
-3. Implement a tabular neural regressor in `models/mlp.py` with training-only normalization, dense widths 32 and 16, ReLU, linear output, MSE, Adam at 0.001, 20 epochs, batch 128, FP32 initially. Use the same data splits as Ridge. Save weights and biases as non-object NumPy arrays plus schema, scaling, epoch, RNG and optimizer state for trusted local resumption. Never deserialize arbitrary downloaded Python objects. On a memory error retry the same epoch from its checkpoint with half batches down to 16, then return a measured failure. Log every change.
-4. Add `bundle export RUN_ID --out PATH` and `bundle verify PATH`. Package only a manifest, locked config, code digest, permitted projected features, labels, fold IDs and checksums. Default to synthetic exports. Exclude credentials and restricted artifacts. Reject absolute paths, traversal, unexpected links and mismatched hashes. Use an explicit versioned CLI in `scripts/train_bundle.py` for local and Colab runs. Load a matching checkout and dependencies first. Bring the bundle to the runtime through an authorized channel, run `python scripts/train_bundle.py --bundle PATH --device auto --out RESULT`, then verify locally before ingest. No notebook-specific model logic.
-5. For HPC provide `scripts/train.slurm` as a single-node batch template that calls the same runner. Accept input/output paths and a unique trial ID, honor scheduler-provided GPU visibility and thread limits. Use scratch for intermediates, stage checksummed results back atomically, and resume on preemption. No site-specific account, partition or credentials in code. Exercise the launcher with local subprocesses and simulated job IDs, including two trials writing separate results. Document any unverified cluster-specific behavior in the final response. Do not submit jobs automatically.
-6. Put real PyTorch integration exercises in `scripts/check_accelerator.py` outside default pytest discovery. Run with `uv run --locked --extra gpu python scripts/check_accelerator.py --device auto`. It must train on a deterministic synthetic linear signal, checkpoint, resume in a fresh process, and verify exported predictions on CPU. Require a passing real PyTorch CPU or CUDA run before closure. Run CUDA when available. Compare two forward passes using the same weights, not two independently trained devices. Absolute and relative FP32 tolerances 1e-5. Colab availability is separate from local success. Do not spend credits to pass a test.
+1. A pure strategy emits a buy intent or a reason. Execution consumes that intent on the replay clock. Start with `no_action`, `fixed_edge` and `agreement`. Restrict to matched full-game binary winners including overtime, $1 unit payout, known void and settlement rules. Hold to settlement. Exclude passive orders, shorts and borrowing. Use forecast probability for the purchased side, taking the complement only when supported by binary rules. Reject drive, pace and passer forecasts as winner forecasts.
+2. Pin config, fee rule/effective time, limits, model versions, rule digest, venue, account, game scope and exact data prefix. Default strategies disabled. Fixed edge uses strictly `p > ask + fee + threshold`. Agreement uses the lower of two independent compatible probabilities that favor the same side. Count distinct weight digests. With missing or stale inputs, abstain. Evaluate at most once per strategy, model configuration, contract and confirmed pregame checkpoint or snap, even after a retry or correction. Keep original decisions.
+3. Reserve cash and exposure at intent. Arrival is decision plus configured delay. For pregame, decision, arrival and fill must precede kickoff. For in-game require active eligible regulation throughout. Cancel on a new snap, interruption, suspension, revision affecting inputs, unhealthy feed, expiry or venue book reset. For prospective live simulation require qualified timing from M02. Default to replay.
+4. Fill using the first trustworthy displayed offer after arrival and through the wait deadline. Require both source and receipt/visibility times at or after arrival. Recheck price against original ask as limit, fees, edge, freshness and remaining caps. Use best-level depth, floor fractional units, immediately cancel remainder. Reject missing depth and unknown source time. Do not skip an unfavorable first valid quote in search of a better one. Repeated unchanged depth does not refill consumed capacity. Pool capacity across order attempts sharing the same physical venue offer, including complementary representations. Independent counterfactual accounts each get independent capacity.
+5. Use Decimal. Pin fee precision and rounding. If the true fee is unknown, only an explicitly hypothetical fee experiment can run. Fixture policy uses 0.66 probability, $0.58 limit, $0.01 per-unit fee, 0.02 edge threshold, size five, two seconds delay and five seconds wait. A valid ask for three after arrival costs $1.77. Reject equality at 0.61 and reject $0.59 after arrival even though edge remains. Include intent, decision quote, fill quote, model/state digest, event times, partial size, costs and reason in output.
+6. Expose **Start simulation** and **Stop simulation** with **Simulated** visible. Model cards show task, training period and inputs. Preview price, fee, estimated difference, maximum cost and delay. Stopping releases pending reservations without stopping collection. Show timeline markers with expandable explanations. Never change running policy pins when selecting a display model.
 
-**Verify**
+**Verify** Implement `paper run --recording demo01 --snapshot DIGEST --config configs/paper/demo.yaml`. Run the original pregame demo unchanged. Use `tests/acceptance/test_live_m04.py`.
 
-- `test_device_policy_and_runner` exercises an actual CPU experiment, then an injected unavailable-device probe. Explicit CUDA errors and auto fallback must differ. Verify the prediction values from an exported small network with hand-selected weights, including negative inputs clipped by ReLU.
-- `test_bundle_roundtrip` exports a trained M06 run and scores it in a clean directory with original storage inaccessible. Verify identical row IDs and matching values. Mutate a feature byte, add a traversal entry, and attempt a restricted export. Each must fail before evaluation.
-- `test_checkpoint_restart` interrupts a seeded CPU training loop using a real incremental estimator, persists numeric state, resumes in a second process and compares with uninterrupted predictions. Using the wrong feature order or snapshot must reject the checkpoint. Also run the required PyTorch integration above through the completion gate, including an equivalent local batch invocation.
+- `test_live_paper_horizons` A pregame arrival at kickoff rejects. A qualified in-game arrival after kickoff can fill. Reject stale, OT, swapped side and incompatible forecast.
+- `test_live_paper_arrival` Get exactly three units for $1.77. Reject an old source quote received late, $0.59 followed by $0.56, and a market suspended then reopened during the wait.
+- `test_live_paper_depth` Simulate consuming three of five twice across repeated snapshots. Total stays at five or less. A separate account retains independent capacity. Seek and retry cannot duplicate fills.
+- `test_live_paper_dashboard` Start and stop a simulation, inspect partial and rejected fills, verify the forecast pins stay fixed, and check that normal game collection continues.
 
-## Phase 4 — Use the platform for football research
+## Phase 5 — Reconcile positions and cash
 
-- [x] M10 Compare possession models through joint score simulation
+- [ ] M05 Account for every simulated cash change and settlement
 
-**Goal** Fit two competing simulations to historical drives and derive consistent winner, margin and total forecasts. Answer D01 and D02 on the available cohort, including uncertainty.
+**Goal** Read cash, reserved amount, open cost, realized P&L and exposure. Inspect the source decision and settlement for any line.
 
-**Spec** Sections 2–4. This release models completed possessions and regulation outcomes. Report regulation ties separately. Do not price a market including overtime with a regulation-only forecast.
-
-**Build**
-
-1. In `domains/cfb/drives.py` extend ingestion with possession team, starting field position, remaining game seconds, drive ID, terminal event, points scored by each side and duration. Split on game boundaries. Exclude incomplete drives with reasons. For the season fixture use one summary per possession in `plays.parquet` with the existing play fields plus `drive_id, possession_team_id, start_field_position, remaining_game_seconds, drive_duration_seconds, terminal_event, home_points, away_points, next_field_position, drive_complete`. Points are increments. Use only completed previous games as of each fold. Keep terminal event and end state out of pre-drive features.
-2. In `domains/cfb/simulation.py` fit a smoothed empirical baseline by field-position bin, then CatBoost multiclass using team ratings, starting position, score difference, period and time. Start with outcomes touchdown, field goal, empty possession, defensive score, safety and expiration. Sample conversion points and next position from matching training outcomes. Fall back from sparse bins to league counts with additive smoothing. Record every fallback.
-3. Estimate possessions per team on training games and allocate that many total drives per half. Possession changes can give the teams unequal counts. Benchmark this fixed pace against a conditional duration model using empirical positive durations by outcome, period and leading/trailing. Keep the scoring model and initial state constant for the pace comparison. Compare scoring variants separately at fixed pace. Advance the clock, enforce half boundaries, resolve possession changes, and cap at 200 possessions with an error. Use regulation labels derived from period 4, never an overtime final.
-4. Add `simulate --id ID --draws 1000 --seed 42` using the imported season snapshot and the M05 folds in `configs/windows.json`. Override with `--windows PATH`. Emit paired home and away integer scores per draw, group and seed. Derive P(home leads), P(tied), P(away leads), distributions and CRPS from the same samples. Report binomial Monte Carlo standard error separately from uncertainty across games. Use 50,000 draws only for larger research runs when convergence warrants it.
-
-**Verify**
-
-- `test_possession_transitions` replays a scripted 7-point home score followed by a 3-point away score, elapsed time and a half boundary. Expect 7–3, correct possession and remaining time. Test a defensive touchdown, safety, period expiration and invalid zero-duration cycle.
-- `test_joint_sample_math` injects draws (7,3), (0,3), (7,7), (10,7). Expect home 0.5, tie 0.25, away 0.25, margins [4,−3,0,3] and totals [10,3,14,17]. Recompute losses independently. Reject full-game joins against this forecast.
-- `test_pace_counterfactual` fits the actual estimators to synthetic histories with equal scoring mix but very different durations. Under identical seeds, faster histories produce more possessions. Holding pace fixed removes that difference. Future drive edits must not change prior fitted rates.
-
-- [x] M11 Replay frozen models and evaluate shadow forecasts
-
-**Goal** A fresh process can load a selected model, predict with the same inputs as training, and evaluate immutable forecasts after delayed outcomes arrive.
-
-**Spec** Sections 4–6 and 9. Local batch job only. Keep the reference and challenger separate. No automatic promotion on a favorable score.
+**Spec** Read `markets/paper.py`, `contracts.py` and M04 intents. Settlement comes from the pinned venue authority. A football final supplies game evidence.
 
 **Build**
 
-1. In `core/registry.py` register a completed fit by model digest, feature schema and order, task, training cutoff, environment, supported precision and preprocessing state. Persist numeric transformations and fitted linear coefficients in checked JSON/NumPy arrays, CatBoost in its native format, and neural weights per M09. Reject missing or incompatible metadata. Do not load untrusted pickles.
-2. Define `register RUN_ID --model MODEL --fold FOLD --alias NAME`, `predict --alias NAME --snapshot ID --at UTC`, `score --as-of UTC` and `monitor --alias NAME`. Aliases select immutable versions. `rollback --alias NAME` restores the preceding mapping. For a checked M09 regression result run `register RUN_ID --model mlp --fold FOLD --alias NAME --bundle PATH --neural-result RESULT` with the original export and matching run. A forecast is keyed by model version, row ID, horizon and snapshot. Record inference time and input lineage. Never overwrite an issued forecast when an alias or schedule changes.
-3. Route predictions through M04 on one decision or a batch. Reject a model trained after the requested time. Use M02 for input and label visibility. Use `score --as-of UTC --snapshot ID` to supply a later label snapshot. Store pending, resolved, revised and excluded outcomes distinctly. One retry cannot add exposure or duplicate evaluation weight.
-4. Report per-feature missing fractions, shifts in mean relative to training standard deviation where nonzero, sample count, abstention rate and rolling probability calibration or MAE. Use the latest 100 settled forecasts in decision order for rolling metrics. `monitor --alias NAME --challenger OTHER` compares paired outcomes only after both predictions and labels exist. Match on snapshot, row and horizon. Use the reference cohort as the coverage denominator. Require explicit review before changing aliases. For ensembles, accept only chronologically out-of-fold inputs for training and disallow in-sample features.
+1. Add `markets/ledger.py`. Append balanced entries for funding, reservations, release, fills, fees, settlement and correction. Use exact decimals and unique operation IDs. In one transaction enforce cash and exposure limits and write projections. Pending orders reserve cash. Reject overspend across simultaneous games. Restart rebuilds projections from ledger and restores pending intents. One currency per account. Keep experiment accounts independent.
+2. Include provenance and effective time on every settlement. For each revision reverse the previous settlement entries and apply the new payout at its own availability. For a $1 winner pay quantity, for a loss pay zero, and for a confirmed refund follow pinned refund terms. Preserve previous reports as of their own cutoff. An unresolved or mismatched settlement has an explicit reason and remains pending.
+3. Verify at each cursor that initial cash plus posted cash flows equals cash balance, reservations never exceed cash, and summed fills equal position quantities net of settlement. Define realized P&L as settled payouts minus settled cost including fees. Default to displaying open cost without estimating value. An optional liquidation estimate uses fresh bids and supported depth, with unknown coverage visible. Separate it from cash and realized P&L.
+4. Paper trading → Portfolio starts with cash, reserved, open cost and realized P&L. Filter by account, time and game. Positions show pending settlement, costs and size. Clicking a row opens its proof chain through quote, forecast, field and rule. Add `paper account --id ID --through-seq N` and a local ledger export with the pinned cursor.
 
-**Verify**
+**Verify** Use `tests/acceptance/test_live_m05.py`.
 
-- `test_reload_parity` reloads Ridge and logistic models in a subprocess with no in-memory training frame. Recompute the original held-out predictions within 1e-10. Swap columns and verify safe reordering by schema or explicit rejection. Reject a modified weight and a future-trained version.
-- `test_shadow_settlement` issues two versions for one row, repeats one request, delays the result and then corrects it. Expect two forecasts, no early scores, and two distinct score vintages with unchanged original forecasts. Roll back and confirm subsequent decisions use the prior version.
-- `test_drift_and_pairing` shifts one feature by two training standard deviations and removes half the observations of another. Expect normalized shift 2 and missing fraction 0.5. A challenger with missing forecasts changes paired coverage. Reject a stacking input trained on its evaluation row.
+- `test_live_cash_conservation` A $10 account buying three at total $1.77 has $8.23 cash and open cost $1.77. A win pays $3 and yields $11.23 cash and $1.23 realized profit. Loss yields $8.23 and −$1.77.
+- `test_live_settlement_revision` Preserve the prior report after a winning settlement is revised to a full refund. New cash equals $10. A repeated revision posts nothing. A football final alone leaves the position pending.
+- `test_live_portfolio_recovery` Race two intents against one cash limit. Restart between reservation and fill and verify exact balances and one fill. Stop releases unfilled cash.
+- `test_live_portfolio_dashboard` Check values before and after settlement, then open proof links. A missing bid or unresolved settlement displays a reason separate from realized return.
 
-- [x] M12 Reproduce a complete paper decision and stop
+## Phase 6 — Compare experiments
 
-**Goal** From a clean directory, exercise the full platform on invented data, inspect one paper fill or rejection, reproduce its result and prove the second domain still works. This closes the release.
+- [ ] M06 Run a reproducible comparison
 
-**Spec** Sections 6–8. No trading credentials, real orders, or network adapters. Keep the simulation separate from live or prospective performance.
+**Goal** Pick recordings, forecasts and policies, preview the number of runs, and compare results on the same observations.
+
+**Spec** Research sections 4–7. Reuse `core/tracking.py`, `core/studies.py`, `core/metrics.py`, `core/splits.py` and the zoo. Keep a portable experiment definition for local and existing training compute workflows.
 
 **Build**
 
-1. Implement `markets/contracts.py`, `consensus.py`, `paper.py`. Accept explicit contract ID, group, period, line, side, overtime policy, push/void terms, settlement authority, venue, currency and event start. Reject ambiguous, stale, suspended or mismatched records. Begin with equivalent two-way, no-push winner contracts and M11 win forecasts. Keep M10 regulation distributions out of this path.
-2. Use three or more matching fresh books, removing margin within each book via normalized reciprocal decimal odds. Take the median probability, excluding the target venue. Require source and receipt timestamps, age ≤120 seconds at decision, both sides and matching rules. Keep missing-quote games in football metrics. For M01 in the research catalog, evaluate a 30-minute price movement only when both timestamps have valid consensus. Distinguish this research ID from build milestone M01.
-3. Use integer fixed-point money or Decimal. A simulated buy requires a forecast exceeding the observed ask plus stated fee and threshold. Initial test policy uses threshold 0.02, size 5, fee 0.01 per filled unit, decision latency 2 seconds, maximum wait 5 seconds past arrival, cap 5 per game and 20 per week. Treat these as synthetic parameters. Process chronologically, use the first eligible displayed depth at or after arrival, enforce the original ask as the maximum price, recheck the edge, consume depth once, and cancel residual quantity. Do not infer fills from midpoints. Reject unknown depth. Record times, sizes, costs, no-action reason, settlement and signed net P&L. Avoid counting the spread twice.
-4. Provide `demo all --seed 42`. Generate invented inputs, import, replay corrections, emit coverage, run the football comparison and demand regression, reload the chosen win model, score delayed outcomes and replay paper decisions. The seed controls synthetic demand and regulation draws. Model fits use the seeds in `configs/`. Store each demo under `SATLAB_HOME/demo/<seed>-<edition>` where the edition hashes the source, lockfile, fixture and configuration. Resolve returned artifact paths relative to `SATLAB_HOME`. Use fixed synthetic prices keyed by game. The first game has three units of depth after latency at $0.34. A corrected full-game label arrives 14 days after the initial result. Keep all four evaluation games in the football metrics, including the fourth game without quotes. Include a deterministic rejection. Return run IDs, portable digests, exclusions, paired scores, forecast keys and paper ledger totals. Never fabricate favorable model results. Keep all outputs inside the selected home. The path must work without CUDA, remote access or any private files.
-5. Run the clean demo twice with isolated stores. Inspect emitted predictions, reconstruct one result numerically and review the code diff. Use `audit` after completion. Keep the research catalog available for future user-directed work. No automatic new milestones, deployment or real-money activity.
+1. Add a validated config for immutable snapshots, models, policy versions, timing and fee scenarios, budgets, split, seed and metrics. Preview combinations and estimated workload. Bound the worker pool and allow cancel/resume. Record failed attempts and all tested variants. Deduplicate equivalent inputs by canonical config digest. Key each account by input hashes and run settings. Failed attempts never appear as complete results.
+2. Use chronological disjoint development and evaluation groups. Keep all plays, markets and related outcomes for each game together. Training labels must be available before fit. Record a frozen future test window before model selection. Keep observed, reconstructed and synthetic cohorts separate. Compare the same game/decision support and report missing coverage separately. Include a no-action strategy, a football baseline and a same-time market reference when available. Retain games without quotes in football quality reports.
+3. Scan sealed data through DuckDB using generated paths and typed filters. Report Brier score, log loss and calibration alongside net paper P&L, costs, fill rate, exposure, max drawdown when valuation coverage supports it, and no-action reasons. Use game/weekly clustered paired intervals and include denominators. Report latency and fee sensitivity from the same recorded data. Keep cash history distinct from valuation. Record assumptions and reject unsupported metrics explicitly. Candidate hypotheses include market response after a score, opportunity decay with lag and calibration by game state. Keep new studies out of the queue.
+4. Paper trading → Experiments shows a step-by-step form, compatible model cards and policy summaries. Preview coverage and run count. Show results with explicit **Simulated** status. Plot P&L by time, compare forecast quality separately, and offer drill-down to a fill, no-fill or excluded observation. Save the configuration, metrics and explainable tables locally. Use `paper experiment --config PATH` and `paper verify --run ID`, with a reproducible demo config that starts from the M01 recording.
 
-**Verify**
+**Verify** Use `tests/acceptance/test_live_m06.py`. Start from a fresh temporary home, run each prior demo command and compare independent CLI and browser views of the same experiment.
 
-- `test_normalized_quotes` uses three fresh books quoting 1.80 and 2.20. Expect 0.55 for side one. A stale book, same venue, reversed side without mapping, and differing overtime rules cannot change that value. Remove one fresh eligible book and require insufficient coverage.
-- `test_partial_paper_fill` uses a 0.66 forecast, 0.58 ask, and only three units available after arrival. Ignore earlier depth. A winning payout nets 3 × (1 − 0.58 − 0.01) = 1.23 and a loss nets −1.77. Verify worse post-delay prices reject, repeat requests cannot consume depth twice, and late settlement cannot alter an earlier report.
-- `test_clean_end_to_end` runs the actual CLI twice in distinct new homes without credentials. Verify equal sorted predictions, matched metrics, and deterministic ledger economics by independent arithmetic. Inject a late correction and a missing quote, verify earlier decisions remain fixed and the football cohort retains the unquoted game. Confirm both domains trained and scored through the shared code.
+- `test_live_experiment_alignment` Compare two model-policy pairs across identical input boundaries. Reject games split across training and testing. Keep unquoted games in forecast metrics and never count them as fills.
+- `test_live_experiment_sensitivity` The worked $1.23 case fills at the short delay and expires at a longer delay after all offers pass. Vary fees and prove forecast scores stay equal. Do not pool independent accounts.
+- `test_live_experiment_reproduction` Repeat with a fresh process and verify semantic hashes of scores, decisions and ledger. Abort a run midway, then resume with no duplicate completed attempts. An input hash change produces a new ID.
+- `test_live_experiment_dashboard` Select two models and two strategies, preview four combinations, start and inspect the comparison. Trace a simulated fill to its exact play and book. Show a cancelled run distinctly from a losing strategy.
+
+## Phase 7 — Run capture on Google Cloud
+
+- [ ] M07 Schedule a bounded cloud recorder and import captures locally
+
+**Goal** Collect a scheduled slate while the laptop is off. Import sealed observations into the localhost dashboard and replay them with the existing models.
+
+**Spec** Use the M01 recorder and M03 snapshots. Use an isolated Google Cloud project with an eligible education billing account, a CPU-only Cloud Run Job, Cloud Scheduler and a private Cloud Storage bucket. Rylan Wade reported $28 remaining with a limited validity period. Recheck the actual balance, expiry and service eligibility before deployment. Confirm the estimated gross pilot cost, latest run date and planned schedule before enabling paid resources. [Cloud Run job scheduling](https://cloud.google.com/run/docs/execute/jobs-on-schedule) · [Job timeouts](https://cloud.google.com/run/docs/configuring/task-timeout) · [Billing budgets](https://cloud.google.com/billing/docs/how-to/budgets)
+
+**Build**
+
+1. Package the recorder without private datasets, model archives or local credentials. Use the same provider adapters and persisted observation schema. Run one job task per configured slate, with explicit time window, task timeout and bounded retry. Key capture and leases by slate, reject overlaps, and resume from a verified checkpoint. Store checkpoints and immutable Parquet segments in the bucket. Publish a manifest last using conditional object writes. Keep SQLite on local job storage during execution and commit/export at a consistent boundary. Incomplete uploads never appear as sealed recordings.
+2. Give the scheduled invoker and recorder only their required permissions. Keep the bucket private and the dashboard on localhost. Provide checked-in deployment templates and explicit dry-run, start, stop and teardown commands. The offline test suite provisions no resources. Show the planned capture windows, max invocations, retry allowance, provisioned CPU/memory runtime, storage, request, logging and download assumptions in the dry run.
+3. Plan one short pilot first, then expand to selected Saturdays before expiry if usable. Use a proposed total gross ceiling of $20 or the verified remaining balance if lower. Include storage and shutdown in the estimate and leave the rest of the reported credit as headroom. Treat this ceiling as a scheduling and configuration constraint. Set project-scoped gross-spend alerts below it. Alerts can lag and do not enforce an alerts-only budget. Bound job duration, retries and allowed dates separately. Set an explicit final trigger date before credit expiry and disable or remove the schedule after the last window. Preserve local data before applying retention or teardown.
+4. Add `record import` for verified manifests and segments. Check checksums and schema, preserve original receipt order and make repeat imports idempotent. Feed status shows **Cloud capture**, last synced segment, last receipt and whether data is live, delayed or sealed. An on-demand local sync can load a completed capture. If active segments are synced, show their actual age. The browser never reads Cloud Storage directly. Keep inference and analysis on the laptop for this phase.
+
+**Verify** Use `tests/acceptance/test_live_m07.py`. Test locally with a fake object-store boundary and the real recorder/exporter/importer. Show one actual bounded capture and import before checking the milestone, using the confirmed credit window and spend allowance. Record resource IDs, stop time and observed usage in the capture manifest.
+
+- `test_cloud_capture_resume` Interrupt after one committed segment and retry the same slate. Only missing data is published. An overlapping scheduler invocation cannot create a second writer or duplicate observations.
+- `test_cloud_capture_limits` Reject a projected schedule exceeding the configured gross allowance or the expiry cutoff. Verify timeout, retry and date limits. After stop, no new capture begins. Offline tests can invoke no cloud provider.
+- `test_cloud_capture_dashboard` Import a sealed remote fixture, verify exact hashes and timestamps, and open it in the local replay. Repeat import without duplicates. A corrupt segment fails with a visible reason. Feed status distinguishes last receipt from last sync.
+
+After M07 the reviewer runs the full audit and the offline demo flow. Stop the queue here.

@@ -114,10 +114,12 @@
   // Absolute yard coordinates keep both end zones fixed across possessions.
   function field(play,teams,dir) {
     const x = pos => 100+10*Math.max(0,Math.min(100,pos));
-    const start = Number.isFinite(play.start) ? x(play.start) : null;
-    const end = Number.isFinite(play.end) ? x(play.end) : null;
+    const startSpot = play.before.spot;
+    const endSpot = play.after.spot;
+    const start = Number.isFinite(startSpot) ? x(startSpot) : null;
+    const end = Number.isFinite(endSpot) ? x(endSpot) : null;
     const first = start !== null && dir && play.down && Number.isFinite(play.distance)
-      ? x(play.start+dir*play.distance) : null;
+      ? x(startSpot+dir*play.distance) : null;
     let art = "";
     for (const [i,team] of teams.entries()) {
       art += `<rect x="${1100*i}" width="100" height="534" fill="${team.color}"/>
@@ -136,24 +138,24 @@
           <text transform="translate(${pos},74) rotate(180)">${value}</text></g>`;
       }
     }
-    const line = (pos,color) => `<path d="M${pos} 0v534" stroke="#0e201866" stroke-width="10"/>
-      <path d="M${pos} 0v534" stroke="${color}" stroke-width="6"/>`;
-    if (first !== null) art+=line(first,"#ffdb31");
-    if (start !== null) art+=line(start,"#56bcff");
-    if (start !== null && end !== null && start!==end) {
+    const line = (pos,color,marker) => `<g data-marker="${marker}"><path d="M${pos} 0v534" stroke="#0e201866" stroke-width="10"/>
+      <path d="M${pos} 0v534" stroke="${color}" stroke-width="6"/></g>`;
+    if (first !== null) art+=line(first,"#ffdb31","first-down");
+    if (start !== null) art+=line(start,"#56bcff","scrimmage");
+    if (!play.no_play && Number.isFinite(play.gain) && play.gain!==0 && start !== null && end !== null && start!==end) {
       const sign = Math.sign(end-start);
       const width = Math.abs(end-start);
       const head = Math.min(25,width);
-      art+=`<path transform="translate(${start},267) scale(${sign},1)" d="M0 -15H${width-head}V-28L${width} 0L${width-head} 28V15H0Z"
+      art+=`<path data-marker="gain" transform="translate(${start},267) scale(${sign},1)" d="M0 -15H${width-head}V-28L${width} 0L${width-head} 28V15H0Z"
         stroke="white" stroke-width="2" fill="${dir && dir!==sign?"#e24b32":"#89efb8"}"/>`;
     }
     const marker = end ?? start;
     if (marker!==null) {
-      art+=`<g transform="translate(${marker},267) rotate(-32)">
+      art+=`<g data-marker="ball" data-spot="${endSpot ?? startSpot}" transform="translate(${marker},267) rotate(-32)">
         <path d="M-33 0Q0 -42 33 0Q0 42 -33 0Z" fill="#7a351f" stroke="white" stroke-width="4"/>
         <path d="M-13 0h26M-8 -6v12M0 -6v12M8 -6v12" stroke="#fff" stroke-width="3"/></g>`;
     }
-    return `<svg class="turf" viewBox="0 0 1200 534" role="img" aria-label="${esc(teams[0].abbr)} left end zone, ${esc(teams[1].abbr)} right. Start ${fmt(play.start)}, end ${fmt(play.end)} yards from home goal line.">
+    return `<svg class="turf" viewBox="0 0 1200 534" role="img" aria-label="${esc(teams[0].abbr)} left end zone, ${esc(teams[1].abbr)} right. Start ${fmt(startSpot)}, end ${fmt(endSpot)} yards from home goal line.">
       <defs>
         <linearGradient id="grass" x2="0" y2="1"><stop stop-color="#195e44"/><stop offset=".5" stop-color="#287c4c"/><stop offset="1" stop-color="#18593e"/></linearGradient>
         <pattern id="ticks" width="10" height="534" patternUnits="userSpaceOnUse"><path d="M0 9v14M0 193v14M0 327v14M0 511v14" stroke="#fff" stroke-width="3"/></pattern>
@@ -192,6 +194,7 @@
     });
     const quarter = n => !Number.isInteger(n) ? "—" : n>4 ? "OT"+(n-4) : "Q"+n;
     const distinct = key => [...new Set(plays.map(p=>p[key]).filter(v=>v!=null))];
+    const nextPlay = new Map(plays.map((p,i)=>[p,plays[i+1]]));
     const drives = distinct("drive_id");
     const driveName = id => {
       if (!id) return "All drives";
@@ -199,12 +202,68 @@
       const team = teams.find(t=>t.id===p.team_id);
       return "#"+(drives.indexOf(id)+1)+" · "+quarter(p.period)+" "+(team?.abbr||"");
     };
-    const down = p => p.down>0 ? (["","1st","2nd","3rd","4th"][p.down]||p.down)+" & "+(p.distance??"—") : p.type;
-    const spot = pos => !Number.isFinite(pos) ? "—" : pos===50 ? "50" :
-      esc(teams[pos<50?0:1].abbr)+" "+fmt(Math.abs(pos<50?pos:100-pos));
+    const teamFor = id => id==null ? undefined : teams.find(t=>String(t.id)===String(id));
+    const direction = team => team ? (team===teams[0] ? 1 : -1) : 0;
+    const down = p => p.down>0 ? (["","1st","2nd","3rd","4th"][p.down]||p.down)+" & "+(p.distance??"unknown") : "Down unknown";
+    const spot = pos => !Number.isFinite(pos) ? "unknown" : pos===50 ? "50" :
+      teams[pos<50?0:1].abbr+" "+fmt(Math.abs(pos<50?pos:100-pos));
     const signed = n => (n>0?"+":"")+fmt(n);
-    const category = p => p.turnover ? "Turnover" : p.scoring ? "Score" : p.type;
-    const uniqueTeam = p => teams.find(t=>t.id===p.team_id);
+    const possession = team => team ? (direction(team)<0 ? "← "+team.abbr : team.abbr+" →") : "Possession unknown";
+    const teamLabel = (text,team) => `<span class="play-side"${team ? ` style="--team-color:${team.color}"` : ""}>${esc(text)}</span>`;
+    function penaltyLine(penalty) {
+      if (!penalty) return "";
+      const team = teamFor(penalty.team_id);
+      const name = penalty.name || "Penalty";
+      const offense = team ? `${name} on ${team.abbr}` : name;
+      const status = {declined:"declined",offsetting:"offsetting penalties",unknown:"enforcement unknown"}[penalty.status];
+      if (penalty.status!=="accepted") {
+        if (penalty.status==="offsetting" && !penalty.name) return "Offsetting penalties";
+        return [offense,status].filter(Boolean).join(" · ");
+      }
+      return [offense,Number.isFinite(penalty.yards) ? `${fmt(penalty.yards)} yd` : "",
+        Number.isFinite(penalty.spot) ? `ball at ${spot(penalty.spot)}` : ""].filter(Boolean).join(" · ");
+    }
+    function winChange(play,selected) {
+      const team = teamFor(play.summary.before.team_id);
+      const next = nextPlay.get(play);
+      const label = team ? `${team.abbr} win chance` : "Offensive win chance";
+      const reason = !team ? "Snap possession unknown" : !Number.isFinite(play.home_win) ? "No before-play estimate" :
+        !next ? "Last recorded play" : next.number!==play.number+1 ? "Gap in play records" :
+        !Number.isFinite(next.home_win) ? "No estimate for the next recorded play" : "";
+      if (reason) return selected ? `<span class="play-win-change">${esc(label)} unavailable · ${reason}</span>` : "";
+      const percent = home => 100 * (team===teams[0] ? home : 1-home);
+      const before = percent(play.home_win);
+      const after = percent(next.home_win);
+      const delta = Math.round((after-before)*10)/10;
+      const change = `${delta>0 ? "+" : delta<0 ? "−" : ""}${Math.abs(delta).toFixed(1)} pp`;
+      const values = `${before.toFixed(1)}% → ${after.toFixed(1)}%`;
+      return `<span class="play-win-change">${esc(label)} · ${selected ? "Before play → Next snap · " : ""}${values} · <b>${change}</b></span>`;
+    }
+    function playSummary(play,selected=false) {
+      const p = play.summary;
+      const team = teamFor(p.before.team_id);
+      const nextTeam = teamFor(p.after.team_id);
+      const kickoff = p.action==="Kickoff";
+      const kicker = teamFor(p.kicking_team_id);
+      const receiver = teamFor(p.receiving_team_id);
+      const kickRoles = `Kicking ${kicker?.abbr ?? "unknown"} · Receiving ${receiver?.abbr ?? "unknown"}`;
+      const change = !p.no_play && !kickoff && team && nextTeam && team!==nextTeam;
+      const side = kickoff ? kickRoles : possession(team);
+      const result = p.result===p.action ? "" : p.result;
+      const action = !change && result.startsWith(p.action+" ") ? "" : p.action;
+      const creditedYards = !p.no_play && Number.isFinite(p.gain) ? `${signed(p.gain)} yd` : "";
+      const context = [kickoff ? "" : down(p),`Start ${spot(p.before.spot)}`,p.action==="Punt" ? kickRoles : ""].filter(Boolean).join(" · ");
+      const consequence = penaltyLine(p.penalty) || (p.no_play && Number.isFinite(p.after.spot) ? `Ball at ${spot(p.after.spot)}` : "");
+      const credit = creditedYards && p.gain!==0 && creditedYards!==result ? `<span class="play-credit">${creditedYards}</span>` : "";
+      const resultClass = creditedYards===result || result==="No gain" ? "play-credit" : "play-result";
+      return `<span class="play-meta">${quarter(play.period)} ${esc(play.clock ?? "Clock unknown")}</span>
+        <span class="play-headline">${teamLabel(side,kickoff ? kicker : team)}${action ? ` · ${esc(action)}` : ""}
+          ${!change && result ? ` · <strong class="${resultClass}"${p.no_play ? ' data-no-play' : ''}>${esc(result)}</strong>` : ""}${credit ? ` ${credit}` : ""}</span>
+        ${change ? `<strong class="play-change">${esc(team.abbr)} → ${esc(nextTeam.abbr)}${result ? ` · ${esc(result)}` : ""}</strong>` : ""}
+        <span class="play-context">${esc(context)}</span>
+        ${consequence ? `<span class="play-consequence">${esc(consequence)}</span>` : ""}
+        ${winChange(play,selected)}`;
+    }
     const options = [...(data.pregame || [])];
     const params = comparison?.params;
     const modelName = m => m.inspected ? m.name : m.saved_id ? m.name+" · saved" :
@@ -245,6 +304,7 @@
     });
     function selection() {
       const m = options[chosen];
+      $("#before").innerHTML = chance("Pregame",m?.home_win);
       if (!m) return;
       $("#currentModel").innerHTML = `<div class="row"><b>${esc(modelName(m))}</b>
         <button id="changeModel" class="right" aria-haspopup="dialog">Change model</button></div>
@@ -294,21 +354,21 @@
         <div class="bar" style="background:${teams[1].color}"><div style="width:${home}%;background:${teams[0].color}"></div></div></div>`;
     }
     const live = data.in_game;
-    function odds(p) {
-      $("#before").innerHTML = chance("Pregame",options[chosen]?.home_win);
-      $("#live").innerHTML = p ? chance("Before play · In-game model",p.home_win) : "";
-    }
     let filtered, index;
     player.innerHTML = `<div class="replayGrid">
       <div class="fieldColumn"><div id="stepper" class="row"><button id="prev">← Previous</button><span id="position"></span><button id="next">Next →</button></div>
       <div id="board"></div>
-      <div id="moment" aria-live="polite"></div></div><div class="sideColumn">
+      <div id="moment"><div id="fieldView"></div>
+        <div id="selectedPlay" aria-live="polite"></div>
+        <details id="fullDescription"><summary>Full description</summary><p></p><small id="playEpa" hidden></small></details>
+      </div></div><div class="sideColumn">
       <div id="odds">
         <h2>Win chances</h2>
         <div id="currentModel"></div>
         <div id="before"></div><div id="live" aria-live="polite"></div>
         <details><summary>How these chances work</summary>
         <p>The pregame forecast stays fixed. A separate model trained on historical plays updates the estimate before each play in regulation.</p>
+        <p>Play changes compare consecutive recorded plays from the snap offense’s perspective. Percentage points measure the difference between the two estimates.</p>
         ${live?`<p>Training seasons · ${esc(live.train_seasons.join(", "))}</p>${stats([["Test games",live.eval_games],["Log loss",live.log_loss],["Brier score",live.brier]])}`:""}
         </details>
         <div id="projection"></div>
@@ -318,7 +378,7 @@
       ${select("period","Quarter",["",...distinct("period")],"",n=>n?quarter(n):"All quarters")}
       ${select("drive","Drive",["",...drives],"",driveName)}
       ${select("possession","Possession",["",...teams.map(t=>t.id)],"",v=>teams.find(t=>t.id===v)?.name||"Both teams")}
-      ${select("kind","Plays",["","Scores","Turnovers","10+ yards",...distinct("type")],"",v=>v||"All plays")}
+      ${select("kind","Plays",["","Scores","Turnovers","10+ yards",...new Set(plays.map(p=>p.summary.action))],"",v=>v||"All plays")}
       <button id="clearPlays">Reset</button></div></details>
       <div id="feed" aria-label="Play feed"></div></div></div></div>
       <dialog id="modelDialog" aria-labelledby="pickTitle"><form method="dialog"><button>Close ×</button></form>
@@ -339,36 +399,37 @@
       if (!options[chosen].inspected) preferredModel = identity(options[chosen]);
       $("#modelDialog").close();
       selection();
-      odds(filtered[index]);
       $("#changeModel").focus({preventScroll:true});
     };
+    let activeRow;
     function draw(i) {
       index = i;
       const p = filtered[i];
       $("#position").textContent = p ? "Play "+(i+1)+" of "+filtered.length : "0 plays";
-      $("#prev").disabled = i<=0;
-      $("#next").disabled = i>=filtered.length-1;
+      $("#prev").setAttribute("aria-disabled",String(i<=0));
+      $("#next").setAttribute("aria-disabled",String(i>=filtered.length-1));
       $("#projection").innerHTML = "";
-      odds(p);
+      $("#live").innerHTML = p ? chance("Before play · In-game model",p.home_win) : "";
+      $("#fullDescription").hidden = !p;
       if (!p) {
         $("#board").innerHTML = "";
-        $("#moment").innerHTML = "<p>No matching plays. Try another filter.</p>";
+        $("#fieldView").innerHTML = "";
+        $("#selectedPlay").textContent = "No matching plays. Try another filter.";
         return;
       }
-      const team = uniqueTeam(p);
-      const dir = team ? (team===teams[0]?1:-1) : 0;
+      const summary = p.summary;
+      const dir = direction(teamFor(summary.before.team_id));
       const score = (t,n) => `<div style="border-color:${t.color}"><span>${esc(t.name)}</span><b>${fmt(n)}</b></div>`;
-      $("#board").innerHTML = `<div class="scoreboard">${score(teams[0],p.home_before)}
-        <div><small>${quarter(p.period)}</small><b>${esc(p.clock)}</b></div>${score(teams[1],p.away_before)}</div>
-        <div class="situation"><b>${dir<0?"← ":""}${esc(team?.abbr)}${dir>0?" →":""}</b>
-        <span>${esc(down(p))}</span><span>${spot(p.start)} to ${spot(p.end)}</span></div>`;
-      $("#moment").innerHTML = `${field(p,teams,dir)}
-        <div class="row fieldKey"><span>Scrimmage</span><span>First down</span><span>Ball at end or last known spot</span></div>
-        <div class="row playTitle"><strong>${esc(p.type)}</strong>
-        ${p.scoring ? "<mark>Score</mark>" : ""}${p.turnover ? "<mark>Turnover</mark>" : ""}
-        <b class="right">${signed(p.yards)} yd</b><span>${signed(Number.isFinite(p.epa)?Number(p.epa.toFixed(2)):null)} EPA</span></div>
-        <p>${esc(p.text)}</p>
-        ${p.scoring ? `<b>After play · ${esc(teams[0].abbr)} ${fmt(p.home_score)} – ${esc(teams[1].abbr)} ${fmt(p.away_score)}</b>` : ""}`;
+      $("#board").innerHTML = `<div class="scoreboard">${score(teams[0],summary.before.home_score)}
+        <div><small>${quarter(p.period)}</small><b>${esc(p.clock)}</b></div>${score(teams[1],summary.before.away_score)}</div>`;
+      $("#fieldView").innerHTML = `${field(summary,teams,dir)}
+        <div class="row fieldKey"><span>Scrimmage</span><span>First down</span><span>Ball at end or last known spot</span></div>`;
+      $("#selectedPlay").innerHTML = playSummary(p,true) + (!summary.no_play && summary.scoring ?
+        `<b>After play · ${esc(teams[0].abbr)} ${fmt(summary.after.home_score)} – ${esc(teams[1].abbr)} ${fmt(summary.after.away_score)}</b>` : "");
+      $("#fullDescription p").textContent = p.text || "Description unavailable.";
+      const epa = $("#playEpa");
+      epa.hidden = summary.no_play || !Number.isFinite(p.epa);
+      epa.textContent = epa.hidden ? "" : `Provider EPA ${signed(Number(p.epa.toFixed(2)))}`;
       if (forecast && forecast.task!=="margin") {
         const predictions = forecast.rows.filter(r=>forecast.task!=="drive" ||
           (p.drive_id!=null && String(r.drive_id)===String(p.drive_id)));
@@ -379,26 +440,30 @@
             ${r.probabilities?.length?table(["Result","Chance"],r.probabilities.map(o=>[esc(o.label),(o.probability*100).toFixed(1)+"%"])):""}</details></div>`).join("") : "<p>No prediction for this drive.</p>"}</div>`;
       }
       const feed = $("#feed");
-      feed.querySelector("[aria-current]")?.removeAttribute("aria-current");
-      const active = feed.children[i];
-      active.setAttribute("aria-current","step");
-      if (active.offsetTop < feed.scrollTop || active.offsetTop+active.offsetHeight > feed.scrollTop+feed.clientHeight)
-        feed.scrollTop = active.offsetTop-feed.clientHeight/3;
+      activeRow?.removeAttribute("aria-current");
+      activeRow = feed.children[i];
+      activeRow.setAttribute("aria-current","step");
+      if (activeRow.offsetTop < feed.scrollTop || activeRow.offsetTop+activeRow.offsetHeight > feed.scrollTop+feed.clientHeight)
+        feed.scrollTop = activeRow.offsetTop-feed.clientHeight/3;
     }
     function filter(initial=false) {
+      const current = filtered?.[index];
+      const period = $("#period").value;
+      const drive = $("#drive").value;
+      const team = $("#possession").value;
       const kind = $("#kind").value;
       filtered = plays.filter(p=>
-        (!$("#period").value || String(p.period)===$("#period").value) &&
-        (!$("#drive").value || String(p.drive_id)===$("#drive").value) &&
-        (!$("#possession").value || String(p.team_id)===$("#possession").value) &&
-        (!kind || (kind==="Scores"?p.scoring:kind==="Turnovers"?p.turnover:kind==="10+ yards"?p.yards>=10:p.type===kind)));
+        (!period || String(p.period)===period) &&
+        (!drive || String(p.drive_id)===drive) &&
+        (!team || String(p.summary.before.team_id)===team) &&
+        (!kind || (kind==="Scores"?p.summary.scoring:kind==="Turnovers"?p.summary.turnover:kind==="10+ yards"?p.summary.gain>=10:p.summary.action===kind)));
       $("#feed").innerHTML = filtered.map((p,i)=>
-        `<button data-play="${i}"><span>${quarter(p.period)} ${esc(p.clock)} · ${esc(uniqueTeam(p)?.abbr)} · ${esc(category(p))}</span>
-        <b>${esc(down(p))} · ${spot(p.start)}</b><small>${esc(p.text)}</small></button>`).join("");
-      draw(initial ? Math.max(0,filtered.findIndex(p=>Number.isFinite(p.home_win))) : 0);
+        `<button data-play="${i}">${playSummary(p)}</button>`).join("");
+      const match = initial ? filtered.findIndex(p=>Number.isFinite(p.home_win)) : filtered.indexOf(current);
+      draw(Math.max(0,match));
     }
     player.onchange = e=>{
-      if (e.target.closest("#modelDialog")) return;
+      if (!e.target.matches("#playList select")) return;
       if (e.target.id==="period") $("#drive").value="";
       if (e.target.id==="drive") $("#period").value="";
       filter();
@@ -407,8 +472,8 @@
       player.querySelectorAll("#playList select").forEach(el=>el.value="");
       filter();
     };
-    $("#prev").onclick = ()=>draw(index-1);
-    $("#next").onclick = ()=>draw(index+1);
+    $("#prev").onclick = ()=>{ if (index>0) draw(index-1); };
+    $("#next").onclick = ()=>{ if (index<filtered.length-1) draw(index+1); };
     $("#feed").onclick = e=>{
       const button=e.target.closest("button");
       if (button) draw(Number(button.dataset.play));
