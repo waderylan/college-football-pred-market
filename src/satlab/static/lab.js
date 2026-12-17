@@ -1,0 +1,697 @@
+"use strict";
+
+(() => {
+  const $ = selector => document.querySelector(selector);
+  const esc = v => String(v ?? "—").replace(/[&<>"']/g, c =>
+    ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"})[c]);
+  const fmt = value => typeof value === "number"
+    ? value.toLocaleString("en-US",{maximumFractionDigits:5}) : esc(value);
+  const readable = s => s.replaceAll("_"," ");
+  const kickoff = value => esc(String(value).replace("T"," ").replace(/:00\+00:00$/," UTC"));
+  const taskLabel = key => window.ZOO?.tasks?.[key]?.label || readable(key);
+  const modelLabel = key => window.ZOO?.model_info?.[key]?.label || window.MODEL_INFO?.[key]?.label || key;
+  const stats = entries => `<dl>${entries.map(([k,v]) =>
+    `<div><dt>${esc(k)}</dt><dd>${fmt(v)}</dd></div>`).join("")}</dl>`;
+  const select = (id,label,list,chosen,display=String) =>
+    `<label>${esc(label)}<select id="${id}">${list.map(v =>
+      `<option value="${esc(v)}" ${String(chosen)===String(v)?"selected":""}>${esc(display(v))}</option>`
+    ).join("")}</select></label>`;
+  const loading = '<p role="status">Loading…</p>';
+  const error = e => `<p role="alert">${esc(e.message)}</p>`;
+  const table = (columns,rows) => rows.length ?
+    `<div class="scroll" tabindex="0"><table><thead><tr>${columns.map(k => `<th>${esc(k)}</th>`).join("")}</tr></thead>
+    <tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${cell}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
+    : "<p>No matching records.</p>";
+  function records(rows) {
+    const keys = [...new Set(rows.flatMap(row => Object.keys(row)))];
+    const order = k => k === "athlete_name" ? -2 : k === "team" ? -1 : k.endsWith("_id") ? 1 : 0;
+    keys.sort((a,b)=>order(a)-order(b));
+    return table(keys.map(readable), rows.map(row => keys.map(k =>
+      k==="season" || k.endsWith("_id") ? esc(row[k]) :
+        typeof row[k] === "object" && row[k] !== null ? esc(JSON.stringify(row[k])) : fmt(row[k]))));
+  }
+
+  let meta;
+  const pending = new Map();
+  async function api(path,params={},body) {
+    const query = new URLSearchParams(Object.entries(params).filter(([,v])=>v !== ""));
+    const response = await fetch("/api/"+path+(query.size ? "?"+query : ""), body ? {
+      method:"POST",headers:{"Content-Type":"application/json","X-Lab-Token":meta.token},body:JSON.stringify(body)
+    } : {});
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || response.statusText);
+    return result;
+  }
+  async function load(id,path,params,render) {
+    const pane = $(id);
+    pane.innerHTML = loading;
+    const request = api(path,params);
+    pending.set(id,request);
+    try {
+      const data = await request;
+      if (pending.get(id) === request) {
+        pane.innerHTML = render(data);
+        return data;
+      }
+    } catch(e) {
+      if (pending.get(id) === request) pane.innerHTML = error(e);
+    }
+  }
+  const teamFilter = id => select(id,"Team",["",...meta.teams.map(t => t.id)],"",
+    value => value === "" ? "All teams" : meta.teams.find(t => t.id === value).name);
+  const taskFilter = id => select(id,"Prediction task",Object.keys(meta.tasks),"margin",taskLabel);
+  const heading = title => `<div class="headline"><h1>${title}</h1></div>`;
+
+  function features() {
+    $("#data").innerHTML = heading("Feature explorer") +
+      `<div class="row filters">${taskFilter("profileTask")}<div id="variable"></div>
+      ${select("profileYear","Season",["",...meta.seasons.slice().reverse()],"",v=>v||"All seasons")}
+      ${teamFilter("profileTeam")}</div><div id="profile"></div>`;
+    function refresh(reset) {
+      const task = $("#profileTask").value;
+      if (reset) $("#variable").innerHTML = select("feature","Feature",meta.tasks[task].features,null,readable);
+      load("#profile","profile",{task,feature:$("#feature").value,season:$("#profileYear").value,
+        team:$("#profileTeam").value},profile);
+    }
+    $("#data").onchange = e => refresh(e.target.id === "profileTask");
+    $("#data").onclick = e => {
+      if (e.target.dataset.feature) {
+        $("#feature").value = e.target.dataset.feature;
+        refresh(false);
+        $("#feature").focus();
+      }
+    };
+    refresh(true);
+  }
+
+  function bars(rows) {
+    const max = Math.max(1,...rows.map(r => r.n));
+    return `<div class="bars">${rows.map(r =>
+      `<div><span>${esc(r.label)}</span><div><b style="width:${100*r.n/max}%"></b></div><strong>${fmt(r.n)}</strong></div>`
+    ).join("")}</div>`;
+  }
+
+  function profile(p) {
+    const bins = p.histogram.map(b => ({label:fmt(b.low)+" – "+fmt(b.high),n:b.n}));
+    const max = Math.max(1,...bins.map(r => r.n));
+    const variable = $("#feature").value;
+    return stats([["Rows",p.rows],["Games",p.games],["Missing",p.missing],["Mean",p.mean],["Median",p.median],
+      ["Std. deviation",p.std],["Minimum",p.min],["5th percentile",p.p05],["95th percentile",p.p95],["Maximum",p.max],
+      ["Target correlation",p.correlation]]) +
+      `<div class="split">
+      <section><h2>${esc(readable(variable))}</h2><p>Rows per bin</p>
+      ${bins.length ? `<div class="hist">${bins.map((b,i) =>
+        `<button aria-label="${esc(b.label)} · ${fmt(b.n)} rows" style="height:${Math.max(1,b.n*100/max)}%"><span style="left:${i<bins.length/2?"0":"auto"}">${esc(b.label)} · ${fmt(b.n)}</span></button>`
+      ).join("")}</div><div class="row"><span>${fmt(p.histogram[0].low)}</span><span class="right">${fmt(p.histogram.at(-1).high)}</span></div>
+      <details><summary>Bin counts</summary>${bars(bins)}</details>` : "<p>No observations.</p>"}</section>
+      <section><h2>Season breakdown</h2>${records(p.by_season)}</section>
+      <section><h2>Feature statistics</h2><p>Select a feature to plot its distribution.</p>
+      ${table(["Feature","Missing","Mean","Std. dev.","Target correlation"],p.features.map(f =>
+        [`<button data-feature="${esc(f.name)}">${esc(readable(f.name))}</button>`,fmt(f.missing),fmt(f.mean),fmt(f.std),fmt(f.correlation)]))}</section>
+      <section><h2>Target · ${esc(targets[$("#profileTask").value])}</h2>${p.target_counts.length?bars(p.target_counts):"<p>Continuous target. See target correlations in the feature statistics.</p>"}</section></div>`;
+  }
+
+  // Absolute yard coordinates keep both end zones fixed across possessions.
+  function field(play,teams,dir) {
+    const x = pos => 100+10*Math.max(0,Math.min(100,pos));
+    const start = Number.isFinite(play.start) ? x(play.start) : null;
+    const end = Number.isFinite(play.end) ? x(play.end) : null;
+    const first = start !== null && dir && play.down && Number.isFinite(play.distance)
+      ? x(play.start+dir*play.distance) : null;
+    let art = "";
+    for (const [i,team] of teams.entries()) {
+      art += `<rect x="${1100*i}" width="100" height="534" fill="${team.color}"/>
+        <rect x="${1100*i}" width="100" height="534" fill="url(#chevron)"/>
+        <text transform="translate(${i?1130:70},267) rotate(${i?90:-90})" font-size="60"
+          stroke="#0006" stroke-width="5" paint-order="stroke" letter-spacing="7">${esc(team.abbr.slice(0,6))}</text>`;
+    }
+    for (let yard=0;yard<=100;yard+=5) {
+      const pos = x(yard);
+      if (yard%10===0 && yard<100) art+=`<rect x="${pos}" width="50" height="534" fill="#000" opacity=".075"/>`;
+      art+=`<path d="M${pos} 0v534" stroke="white" stroke-width="${yard%10 ? 1.5 : 3}" opacity="${yard%10 ? .5 : .9}"/>`;
+      if (yard>0 && yard<100 && yard%10===0) {
+        const value = Math.min(yard,100-yard);
+        const arrow = yard===50 ? "" : `<path d="M${pos+(yard<50?-40:40)} 445l${yard<50?12:-12} -7v14z"/>`;
+        art+=`<g opacity=".9" font-size="44"><text x="${pos}" y="460">${value}</text>${arrow}
+          <text transform="translate(${pos},74) rotate(180)">${value}</text></g>`;
+      }
+    }
+    const line = (pos,color) => `<path d="M${pos} 0v534" stroke="#0e201866" stroke-width="10"/>
+      <path d="M${pos} 0v534" stroke="${color}" stroke-width="6"/>`;
+    if (first !== null) art+=line(first,"#ffdb31");
+    if (start !== null) art+=line(start,"#56bcff");
+    if (start !== null && end !== null && start!==end) {
+      const sign = Math.sign(end-start);
+      const width = Math.abs(end-start);
+      const head = Math.min(25,width);
+      art+=`<path transform="translate(${start},267) scale(${sign},1)" d="M0 -15H${width-head}V-28L${width} 0L${width-head} 28V15H0Z"
+        stroke="white" stroke-width="2" fill="${dir && dir!==sign?"#e24b32":"#89efb8"}"/>`;
+    }
+    const marker = end ?? start;
+    if (marker!==null) {
+      art+=`<g transform="translate(${marker},267) rotate(-32)">
+        <path d="M-33 0Q0 -42 33 0Q0 42 -33 0Z" fill="#7a351f" stroke="white" stroke-width="4"/>
+        <path d="M-13 0h26M-8 -6v12M0 -6v12M8 -6v12" stroke="#fff" stroke-width="3"/></g>`;
+    }
+    return `<svg class="turf" viewBox="0 0 1200 534" role="img" aria-label="${esc(teams[0].abbr)} left end zone, ${esc(teams[1].abbr)} right. Start ${fmt(play.start)}, end ${fmt(play.end)} yards from home goal line.">
+      <defs>
+        <linearGradient id="grass" x2="0" y2="1"><stop stop-color="#195e44"/><stop offset=".5" stop-color="#287c4c"/><stop offset="1" stop-color="#18593e"/></linearGradient>
+        <pattern id="ticks" width="10" height="534" patternUnits="userSpaceOnUse"><path d="M0 9v14M0 193v14M0 327v14M0 511v14" stroke="#fff" stroke-width="3"/></pattern>
+        <pattern id="chevron" width="20" height="20" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><rect width="9" height="20" fill="#0002"/></pattern>
+      </defs>
+      <rect width="1200" height="534" fill="url(#grass)"/>
+      <rect width="1000" x="100" height="534" fill="url(#ticks)"/>
+      <g fill="white" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900">${art}</g>
+      <rect x="2" y="2" width="1196" height="530" fill="none" stroke="white" stroke-width="5"/>
+      </svg>`;
+  }
+
+  function playByPlay(game,data) {
+    const {plays,forecast} = data;
+    const player = $("#player");
+    if (!plays?.length) {
+      player.innerHTML = "<p>No play-by-play records for this game.</p>" +
+        (forecast?.rows?.length ? table(["Target","Prediction","Actual"],forecast.rows.map(r=>
+          [esc(r.label),esc(r.prediction),esc(r.actual)])) : "");
+      return;
+    }
+    const teams = ["home","away"].map((side,i)=>{
+      const hex = data[side+"_color"];
+      return {id:game[side+"_id"],name:game[side],abbr:data[side+"_abbr"] || game[side].slice(0,4).toUpperCase(),
+        color:/^#[a-f0-9]{6}$/i.test(hex)?hex:(i?"#aa4024":"#2053a0")};
+    });
+    const quarter = n => !Number.isInteger(n) ? "—" : n>4 ? "OT"+(n-4) : "Q"+n;
+    const distinct = key => [...new Set(plays.map(p=>p[key]).filter(v=>v!=null))];
+    const drives = distinct("drive_id");
+    const driveName = id => {
+      if (!id) return "All drives";
+      const p = plays.find(p=>p.drive_id===id);
+      const team = teams.find(t=>t.id===p.team_id);
+      return "#"+(drives.indexOf(id)+1)+" · "+quarter(p.period)+" "+(team?.abbr||"");
+    };
+    const down = p => p.down>0 ? (["","1st","2nd","3rd","4th"][p.down]||p.down)+" & "+(p.distance??"—") : p.type;
+    const spot = pos => !Number.isFinite(pos) ? "—" : pos===50 ? "50" :
+      esc(teams[pos<50?0:1].abbr)+" "+fmt(Math.abs(pos<50?pos:100-pos));
+    const signed = n => (n>0?"+":"")+fmt(n);
+    const category = p => p.turnover ? "Turnover" : p.scoring ? "Score" : p.type;
+    const uniqueTeam = p => teams.find(t=>t.id===p.team_id);
+    const options = [...(data.pregame || [])];
+    const params = comparison?.params;
+    const modelName = m => m.inspected ? m.name : (m.saved_id ? m.name+" · saved" :
+      window.MODEL_INFO?.[m.model]?.label || m.name || m.model) + (m.pool==="full"?" · full history":" · last three seasons");
+    let chosen = options.findIndex(m=>m.model==="t02" && m.pool==="full");
+    if (forecast?.task==="margin") {
+      chosen = options.findIndex(m=>params?.saved ? m.saved_id===params.saved :
+        (m.model===params?.model && m.pool===params?.pool));
+      if (chosen===-1) {
+        chosen = options.length;
+        options.push({name:comparison.name,home_win:forecast.home_win,inspected:true});
+      }
+    }
+    chosen = Math.max(chosen,0);
+    function chance(title,probability) {
+      if (!Number.isFinite(probability)) {
+        return `<div class="chance"><b>${title}</b><p>${title==="Pregame"?"No pregame prediction for this game." :
+          live?"No estimate for this play. The model skips kickoffs, conversions, overtime and plays without a usable game state." :
+          "The in-game model is unavailable for this game."}</p></div>`;
+      }
+      const home = Math.round(probability*1000)/10;
+      const favorite = home===50 ? "Even" : esc(teams[home>50?0:1].abbr)+" favored";
+      return `<div class="chance"><div class="row"><b>${title}</b><span class="right">${favorite}</span></div>
+        <div class="percent"><div>${esc(teams[0].abbr)} <strong>${home.toFixed(1)}%</strong></div>
+        <div><strong>${(100-home).toFixed(1)}%</strong> ${esc(teams[1].abbr)}</div></div>
+        <div class="bar" style="background:${teams[1].color}"><div style="width:${home}%;background:${teams[0].color}"></div></div></div>`;
+    }
+    const live = data.in_game;
+    function odds(p) {
+      $("#before").innerHTML = chance("Pregame",options[chosen]?.home_win);
+      $("#live").innerHTML = p ? chance("Before play · In-game model",p.home_win) : "";
+    }
+    let filtered, index;
+    player.innerHTML = `<div class="replayGrid">
+      <div class="fieldColumn"><div id="stepper" class="row"><button id="prev">← Previous</button><span id="position"></span><button id="next">Next →</button></div>
+      <div id="board"></div>
+      <div id="moment" aria-live="polite"></div></div><div class="sideColumn">
+      <div id="odds">
+        <h2>Win chances</h2>
+        ${options.length ? select("pregameModel","Pregame model",options.map((_,i)=>i),chosen,i=>modelName(options[i])):""}
+        <div id="before"></div><div id="live" aria-live="polite"></div>
+        <details><summary>How these chances work</summary>
+        <p>The pregame forecast stays fixed. A separate model trained on historical plays updates the estimate before each play in regulation.</p>
+        ${live?`<p>Training seasons · ${esc(live.train_seasons.join(", "))}</p>${stats([["Test games",live.eval_games],["Log loss",live.log_loss],["Brier score",live.brier]])}`:""}
+        </details>
+        <div id="projection"></div>
+      </div>
+      <div id="playList">
+      <details><summary>Filter plays</summary><div class="row filters">
+      ${select("period","Quarter",["",...distinct("period")],"",n=>n?quarter(n):"All quarters")}
+      ${select("drive","Drive",["",...drives],"",driveName)}
+      ${select("possession","Possession",["",...teams.map(t=>t.id)],"",v=>teams.find(t=>t.id===v)?.name||"Both teams")}
+      ${select("kind","Plays",["","Scores","Turnovers","10+ yards",...distinct("type")],"",v=>v||"All plays")}
+      <button id="clearPlays">Reset</button></div></details>
+      <div id="feed" aria-label="Play feed"></div></div></div></div>`;
+    function draw(i) {
+      index = i;
+      const p = filtered[i];
+      $("#position").textContent = p ? "Play "+(i+1)+" of "+filtered.length : "0 plays";
+      $("#prev").disabled = i<=0;
+      $("#next").disabled = i>=filtered.length-1;
+      $("#projection").innerHTML = "";
+      odds(p);
+      if (!p) {
+        $("#board").innerHTML = "";
+        $("#moment").innerHTML = "<p>No matching plays. Try another filter.</p>";
+        return;
+      }
+      const team = uniqueTeam(p);
+      const dir = team ? (team===teams[0]?1:-1) : 0;
+      const score = (t,n) => `<div style="border-color:${t.color}"><span>${esc(t.name)}</span><b>${fmt(n)}</b></div>`;
+      $("#board").innerHTML = `<div class="scoreboard">${score(teams[0],p.home_before)}
+        <div><small>${quarter(p.period)}</small><b>${esc(p.clock)}</b></div>${score(teams[1],p.away_before)}</div>
+        <div class="situation"><b>${dir<0?"← ":""}${esc(team?.abbr)}${dir>0?" →":""}</b>
+        <span>${esc(down(p))}</span><span>${spot(p.start)} to ${spot(p.end)}</span></div>`;
+      $("#moment").innerHTML = `${field(p,teams,dir)}
+        <div class="row fieldKey"><span>Scrimmage</span><span>First down</span><span>Ball at end or last known spot</span></div>
+        <div class="row playTitle"><strong>${esc(p.type)}</strong>
+        ${p.scoring ? "<mark>Score</mark>" : ""}${p.turnover ? "<mark>Turnover</mark>" : ""}
+        <b class="right">${signed(p.yards)} yd</b><span>${signed(Number.isFinite(p.epa)?Number(p.epa.toFixed(2)):null)} EPA</span></div>
+        <p>${esc(p.text)}</p>
+        ${p.scoring ? `<b>After play · ${esc(teams[0].abbr)} ${fmt(p.home_score)} – ${esc(teams[1].abbr)} ${fmt(p.away_score)}</b>` : ""}`;
+      if (forecast && forecast.task!=="margin") {
+        const predictions = forecast.rows.filter(r=>forecast.task!=="drive" ||
+          (p.drive_id!=null && String(r.drive_id)===String(p.drive_id)));
+        $("#projection").innerHTML = `<div class="modelCard"><strong>${esc(comparison?.name || forecast.name)}</strong>
+          <p>${forecast.task==="drive"?"Drive start":"Pregame"} · ${esc(taskLabel(forecast.task))}</p>
+          ${predictions.length ? predictions.map(r=>`<div><b>${esc(r.label)} · ${esc(r.prediction)}</b>
+            <details><summary>Outcome and details</summary><p>Actual · ${esc(r.actual)}</p>
+            ${r.probabilities?.length?table(["Result","Chance"],r.probabilities.map(o=>[esc(o.label),(o.probability*100).toFixed(1)+"%"])):""}</details></div>`).join("") : "<p>No prediction for this drive.</p>"}</div>`;
+      }
+      const feed = $("#feed");
+      feed.querySelector("[aria-current]")?.removeAttribute("aria-current");
+      const active = feed.children[i];
+      active.setAttribute("aria-current","step");
+      if (active.offsetTop < feed.scrollTop || active.offsetTop+active.offsetHeight > feed.scrollTop+feed.clientHeight)
+        feed.scrollTop = active.offsetTop-feed.clientHeight/3;
+    }
+    function filter(initial=false) {
+      const kind = $("#kind").value;
+      filtered = plays.filter(p=>
+        (!$("#period").value || String(p.period)===$("#period").value) &&
+        (!$("#drive").value || String(p.drive_id)===$("#drive").value) &&
+        (!$("#possession").value || String(p.team_id)===$("#possession").value) &&
+        (!kind || (kind==="Scores"?p.scoring:kind==="Turnovers"?p.turnover:kind==="10+ yards"?p.yards>=10:p.type===kind)));
+      $("#feed").innerHTML = filtered.map((p,i)=>
+        `<button data-play="${i}"><span>${quarter(p.period)} ${esc(p.clock)} · ${esc(uniqueTeam(p)?.abbr)} · ${esc(category(p))}</span>
+        <b>${esc(down(p))} · ${spot(p.start)}</b><small>${esc(p.text)}</small></button>`).join("");
+      draw(initial ? Math.max(0,filtered.findIndex(p=>Number.isFinite(p.home_win))) : 0);
+    }
+    player.onchange = e=>{
+      if (e.target.id==="pregameModel") {
+        chosen = Number(e.target.value);
+        odds(filtered[index]);
+        return;
+      }
+      if (e.target.id==="period") $("#drive").value="";
+      if (e.target.id==="drive") $("#period").value="";
+      filter();
+    };
+    $("#clearPlays").onclick = () => {
+      player.querySelectorAll("#playList select").forEach(el=>el.value="");
+      filter();
+    };
+    $("#prev").onclick = ()=>draw(index-1);
+    $("#next").onclick = ()=>draw(index+1);
+    $("#feed").onclick = e=>{
+      const button=e.target.closest("button");
+      if (button) draw(Number(button.dataset.play));
+    };
+    filter(true);
+  }
+
+  let comparison;
+  document.addEventListener("click",e=>{
+    const button = e.target.closest("[data-inspect]");
+    if (!button) return;
+    comparison = JSON.parse(button.dataset.inspect);
+    delete $("#games").dataset.ready;
+    location.hash = "games";
+  });
+
+  function games() {
+    $("#games").innerHTML = '<div id="comparison"></div>' +
+      `<div id="gamePicker" class="row filters"><div id="matchPicker"></div><button id="browse">All games ▾</button></div>
+      <div id="replay"></div><dialog id="scores"><form method="dialog"><button>Close ×</button></form><h2>All games</h2>
+      <div id="scheduleFilters" class="row filters">${select("gameYear","Season",meta.seasons.slice().reverse(),meta.seasons.includes(2025)?2025:Math.max(...meta.seasons))}
+      ${teamFilter("gameTeam")}</div><div id="schedule"></div></dialog>
+      <div id="game"></div>`;
+    $("#browse").onclick = ()=>$("#scores").showModal();
+    if (comparison) {
+      $("#gameYear").value = comparison.season;
+      $("#gameYear").disabled = true;
+      $("#comparison").innerHTML = `<section class="row"><strong>${esc(comparison.name)}</strong>
+        <span>${esc(comparison.season)} holdout · ${esc(comparison.params.pool || "custom")} · games with predictions</span>
+        <button class="right">Show all games ×</button></section>`;
+      $("#comparison button").onclick = () => {
+        comparison = null;
+        $("#comparison").innerHTML = "";
+        $("#gameYear").disabled = false;
+        refresh();
+      };
+    }
+    let schedule, chosenID;
+    function refresh() {
+      for (const id of ["#game","#replay"]) {
+        pending.delete(id);
+        $(id).innerHTML = "";
+      }
+      const team = $("#gameTeam").value;
+      $("#matchPicker").innerHTML = loading;
+      load("#schedule","games",{team,season:$("#gameYear").value,...comparison?.params},list => {
+        schedule = list;
+        const finished = list.filter(g => g.home_score != null && g.away_score != null);
+        const margin = g => (g.home_score-g.away_score)*(String(g.home_id)===team?1:-1);
+        const record = team ? " · "+finished.filter(g=>margin(g)>0).length+" wins · "+
+          finished.filter(g=>margin(g)<0).length+" losses" : "";
+        return `<h2>${fmt(list.length)} games${record}</h2>` +
+          table(["Kickoff","Away at home","Score","Neutral","Plays","Drives","NCAA confirmed"],list.map(g =>
+            [kickoff(g.kickoff),`<button data-game="${esc(g.game_id)}">▶ ${esc(g.away)} at ${esc(g.home)}</button>`,
+              `<strong>${fmt(g.away_score)} – ${fmt(g.home_score)}</strong>`,g.neutral?"Yes":"No",fmt(g.plays),fmt(g.drives),g.ncaa_confirmed?"Yes":"No"]));
+      }).then(list=>{
+        if (!list) {
+          if (!$("#schedule [role=alert]")) return;
+          $("#matchPicker").innerHTML = $("#schedule").innerHTML;
+          return;
+        }
+        if (!list.length) {
+          $("#matchPicker").innerHTML = "<p>No games for these filters.</p>";
+          return;
+        }
+        const match = list.find(g=>g.game_id===chosenID) || list.find(g=>g.game_id===401752665)
+          || list.find(g=>g.plays>0) || list[0];
+        $("#matchPicker").innerHTML = select("match","Game",list.map((_,i)=>i),list.indexOf(match),i=>{
+          const g = list[i];
+          return g.away+" at "+g.home+" · "+g.kickoff.slice(0,10);
+        });
+        showGame(match);
+      });
+    }
+    $("#gamePicker").onchange = e=>showGame(schedule[Number(e.target.value)]);
+    $("#scheduleFilters").onchange = refresh;
+    let forecasts = [];
+    const predictionTable = pool => table(["Model","Pool","Home margin","Home win probability","Error"],
+      forecasts.filter(p=>!pool || p.pool===pool).map(p=>[esc(modelLabel(p.model)),esc(p.pool),fmt(p.predicted_margin),
+        Number.isFinite(p.win_probability) ? fmt(p.win_probability*100)+"%" : "—",fmt(p.error)]));
+    $("#game").onchange = e => {
+      if (e.target.id === "gamePool") $("#forecasts").innerHTML = predictionTable(e.target.value);
+    };
+    $("#schedule").onclick = e => {
+      if (!e.target.dataset.game) return;
+      const game = schedule.find(g=>String(g.game_id)===e.target.dataset.game);
+      $("#match").value = schedule.indexOf(game);
+      $("#scores").close();
+      showGame(game);
+    };
+    function showGame(game) {
+      chosenID = game.game_id;
+      $("#schedule tr.chosen")?.classList.remove("chosen");
+      $("#schedule tbody").rows[schedule.indexOf(game)].classList.add("chosen");
+      load("#replay","plays",{game_id:game.game_id,...comparison?.params},()=>'<section id="player"></section>')
+        .then(data=>{
+          if (data) playByPlay(game,data);
+        });
+      load("#game","game",{game_id:game.game_id},({game:g,box,players,features,drives,predictions}) => {
+        forecasts = predictions || [];
+        return `<details><summary>Final score and team totals</summary><h2>${esc(g.away)} ${fmt(g.away_score)}　·　${esc(g.home)} ${fmt(g.home_score)}</h2>
+        <p>${esc(g.kickoff)} · Game ${esc(g.game_id)} · ${g.neutral?"Neutral site":"Home site"}</p>
+        ${records(box)}</details>
+        <details><summary>All pregame forecasts</summary>
+        ${forecasts.length ? select("gamePool","Training pool",["","full","recent"],"",v=>v||"Both pools") +
+          `<div id="forecasts">${predictionTable("")}</div>` : "<p>No out-of-sample forecasts for this season.</p>"}
+        </details><details><summary>Offensive players</summary>${records(players)}</details>
+        <details><summary>Drives</summary>${records(drives)}</details>
+        <details><summary>Pregame margin features</summary>${stats(Object.entries(features).map(([k,v])=>[readable(k),v]))}</details>`;
+      });
+    }
+    refresh();
+  }
+
+  const targets = {margin:"Home scoring margin",pace:"Regulation possessions",drive:"Drive result",passer:"First-half passing leader"};
+  function train() {
+    $("#train").innerHTML = heading("Train &amp; evaluate") + `<div class="split">
+      <section><form id="builder">
+      <h2>New model</h2>
+      <div class="inputs">
+      <label>Model name<input name="name" required maxlength="50" pattern="[A-Za-z0-9 ._\\-]+" title="Letters, numbers, spaces, dots, underscores and hyphens" placeholder="My first model"></label>
+      ${taskFilter("trainTask")}<div id="algorithm"></div>
+      ${select("holdout","Holdout season",meta.holdouts.slice().reverse(),Math.max(...meta.holdouts))}
+      ${select("history","Training history",["full","recent"],"full",v=>v==="full"?"Full history":"Last three seasons")}
+      </div>
+      <details><summary>Advanced settings</summary>
+      <label>Random seed<input type="number" name="seed" min="0" max="2147483647" required value="42"></label>
+      <div class="inputs" id="params"></div></details>
+      <div class="row" id="inputHead"><h3>Input features</h3><button class="right" type="button" id="every">All</button><button id="empty" type="button">Clear</button></div>
+      <div id="choices"></div>
+      <button class="primary">Train and evaluate</button>
+      <p id="trainStatus" role="status"></p></form></section>
+      <section><h2>Training history</h2><div id="jobs"></div></section></div>
+      <div id="job" tabindex="-1"></div>`;
+    const form = $("#builder");
+    const choices = $("#choices");
+    const jobs = meta.jobs.slice();
+    const fixed = {mean:[],carry:["carry_probability"],empirical:["field_bucket"]};
+    function algorithm() {
+      const method = $("#estimator").value;
+      for (const id of ["inputHead","choices"]) $("#"+id).hidden = Boolean(fixed[method]);
+      if (fixed[method]) {
+        $("#params").innerHTML = `<p>Fixed inputs · ${fixed[method].join(", ") || "No features"}</p>`;
+        return;
+      }
+      $("#params").innerHTML = method === "catboost"
+        ? `<label>Iterations<input type="number" name="iterations" min="1" max="200" required value="100"></label>
+        <label>Depth<input type="number" name="depth" min="2" max="8" required value="5"></label>
+        <label>Learning rate<input type="number" name="learning_rate" min=".01" max=".3" step="any" required value=".05"></label>`
+        : '<label>Regularization (alpha)<input type="number" name="alpha" min=".00001" max="10000" step="any" required value="1"></label>';
+    }
+    function taskChanged() {
+      const t = meta.tasks[$("#trainTask").value];
+      $("#algorithm").innerHTML = select("estimator","Algorithm",t.algorithms,null,readable);
+      $("#estimator").onchange = algorithm;
+      algorithm();
+      choices.innerHTML = t.features.map(f =>
+        `<label><input type="checkbox" name="features" value="${esc(f)}" checked>${esc(readable(f))}</label>`).join("");
+    }
+    $("#trainTask").onchange = taskChanged;
+    taskChanged();
+    for (const id of ["every","empty"]) {
+      $("#"+id).onclick = () => choices.querySelectorAll("input").forEach(el => el.checked = id==="every");
+    }
+
+    const update = () => $("#jobs").innerHTML = table(["Model","Task","Holdout","Status"],jobs.map(j => [
+      `<button data-job="${esc(j.id)}">${esc(j.spec.name)}</button>`,esc(taskLabel(j.spec.task)),esc(j.spec.season),esc(j.status)]));
+    update();
+    let selected;
+    const tracking = new Set();
+    async function show(id) {
+      selected = id;
+      $("#job").innerHTML = loading;
+      $("#job").focus();
+      if (!tracking.has(id)) poll(id);
+      else $("#job").textContent = "Training in progress…";
+    }
+    async function poll(id) {
+      tracking.add(id);
+      try {
+        const job = await api("job",{id});
+        jobs[jobs.findIndex(j=>j.id===id)] = job;
+        update();
+        if (id === selected) $("#job").innerHTML = result(job);
+        if (["running","queued"].includes(job.status)) {
+          setTimeout(()=>poll(id),1800);
+          return;
+        }
+      } catch(e) {
+        if (id === selected) $("#job").innerHTML = error(e);
+      }
+      tracking.delete(id);
+    }
+    $("#jobs").onclick = e => {
+      if (e.target.dataset.job) show(e.target.dataset.job);
+    };
+    jobs.filter(j=>["running","queued"].includes(j.status)).forEach(j=>poll(j.id));
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const values = new FormData(form);
+      const spec = {name:values.get("name").trim(),task:$("#trainTask").value,
+        algorithm:$("#estimator").value,season:Number($("#holdout").value),pool:$("#history").value,
+        seed:Number(values.get("seed")),features:values.getAll("features"),
+        parameters:Object.fromEntries([...form.querySelectorAll("#params input")].map(el=>[el.name,Number(el.value)]))};
+      const status = $("#trainStatus");
+      if (fixed[spec.algorithm]) spec.features = fixed[spec.algorithm];
+      else if (!spec.features.length) {
+        status.textContent = "Select at least one input feature.";
+        return;
+      }
+      form.querySelector(".primary").disabled = true;
+      status.textContent = "Submitting…";
+      try {
+        const job = await api("train",{},spec);
+        jobs.unshift(job);
+        update();
+        status.textContent = "Submitted "+spec.name+".";
+        show(job.id);
+      } catch(e) {
+        status.textContent = e.message;
+      } finally {
+        form.querySelector(".primary").disabled = false;
+      }
+    };
+  }
+
+  function ranking(spec,run,primary) {
+    if (!primary || !Number.isFinite(run.metrics[primary])) return "";
+    const peers = window.ZOO.runs.filter(r => r.task===spec.task && r.pool===spec.pool &&
+      r.season===spec.season && Number.isFinite(r.metrics[primary]));
+    const direction = window.ZOO.metrics[primary]?.lower === false ? -1 : 1;
+    const sorted = [run,...peers].sort((a,b)=>direction*(a.metrics[primary]-b.metrics[primary]));
+    const rank = row => sorted.findIndex(r=>r.metrics[primary]===row.metrics[primary])+1;
+    return `<h3>Rank ${rank(run)} of ${sorted.length} · ${esc(spec.season)} · ${esc(spec.pool)} history</h3>
+      <p>Positive gain means lower loss than the registered baseline.</p>
+      ${table(["Rank","Model",esc(window.ZOO.metrics[primary]?.label ?? primary),"Gain"],
+        sorted.map(r=>[rank(r),r===run?`<mark>${esc(spec.name)} · custom</mark>`:esc(modelLabel(r.model)),
+          fmt(r.metrics[primary]),(r.gain>0?"+":"")+fmt(r.gain)]))}`;
+  }
+
+  function result(job) {
+    const {spec,status} = job;
+    const overview = `<div class="row"><h2>${esc(spec.name)}</h2><span role="status">${esc(status)}</span>
+      ${job.result?`<button class="right primary" data-inspect="${esc(JSON.stringify({name:spec.name,season:spec.season,params:{job:job.id}}))}">Inspect games →</button>
+      ${saveAction(job.id)}`:""}</div>
+      <div role="status" id="saveStatus"></div>
+      <p>${esc(taskLabel(spec.task))} · ${esc(spec.algorithm)} · ${esc(spec.pool)} history · ${esc(spec.season)} holdout · ${esc(job.created_at)}</p>
+      <details><summary>Training configuration</summary><pre>${esc(JSON.stringify(spec,null,2))}</pre></details>`;
+    if (!job.result) return `<section>${overview}${job.error ? error({message:job.error}) : ""}</section>`;
+    const {run,baseline,importance} = job.result;
+    const max = Math.max(Number.EPSILON,...importance.map(item=>Math.abs(item.value)));
+    const label = k => window.ZOO?.metrics?.[k]?.label || readable(k);
+    const primary = window.ZOO?.tasks?.[spec.task]?.primary;
+    return `<section>${overview}
+      ${stats([["Training seasons",run.train_seasons.join(", ")],["Training rows",run.train_rows],
+        ["Training games",run.train_games],["Evaluation rows",run.eval_rows],["Evaluation games",run.eval_games],
+        ["Training cutoff",run.cutoff],["Seconds",run.seconds],["Gain",run.gain],
+        ["95% gain interval",run.ci?.map(fmt).join(" to ")]])}
+      <div class="split"><div><h3>Holdout scores</h3>
+      ${table(["Metric","Model",baseline.model ? esc(baseline.model) : "Baseline"],
+        Object.entries(run.metrics).map(([k,v])=>[esc(label(k)),fmt(v),fmt(baseline.metrics[k])]))}
+      </div><div><h3>Permutation importance</h3>
+      <p>Change in ${primary?esc(label(primary)):"primary loss"} after shuffling each feature. Positive values mean the model performed worse.</p>
+      <div class="bars signed">${importance.map(item =>
+        `<div><span>${esc(readable(item.name))}</span><div><b class="${item.value<0?"negative":""}" style="width:${50*Math.abs(item.value)/max}%"></b></div><strong>${fmt(item.value)}</strong></div>`
+      ).join("")}</div></div></div>
+      ${ranking(spec,run,primary)}
+      <details><summary>Full evaluation and artifact metadata</summary><pre>${esc(JSON.stringify({run,baseline},null,2))}</pre></details>
+      </section>`;
+  }
+
+  const pages = {data:features,games,train};
+  let setup;
+  async function initialize() {
+    meta = await api("meta");
+    meta.teams.sort((a,b)=>a.name.localeCompare(b.name));
+    meta.saved ??= [];
+    publishSaved();
+  }
+  function publishSaved() {
+    $("#savedModels").textContent = "Saved models ("+meta.saved.length+")";
+    document.dispatchEvent(new CustomEvent("savedRuns",{detail:meta.saved}));
+  }
+  function saveAction(id) {
+    return meta.saved.some(r=>r.saved_id===id)
+      ? `<button class="primary" data-view="${esc(id)}">View in zoo →</button>`
+      : `<button class="primary" data-save="${esc(id)}">Save to zoo</button>`;
+  }
+  $("#savedModels").onclick = async () => {
+    const pane = $("article");
+    pane.innerHTML = loading;
+    $("#catalogDialog").showModal();
+    try {
+      await (setup ??= initialize());
+      pane.innerHTML = `<h2>Saved models</h2>
+        <p>Choose a model to open its holdout season and training pool. Single-season models are excluded from historical means.</p>` +
+        (meta.saved.length ? table(["Model","Task","Season","History","Seed"],meta.saved.map(r=>[
+          `<button data-view="${esc(r.saved_id)}">${esc(r.name)}</button>`,esc(taskLabel(r.task)),esc(r.season),esc(r.pool),esc(r.seed)]))
+          : "<p>Open a completed run under Train &amp; evaluate and select Save to zoo.</p>");
+    } catch(e) {
+      setup = null;
+      pane.innerHTML = error(e);
+    }
+  };
+  document.addEventListener("click",async e=>{
+    const button = e.target.closest("[data-save],[data-view]");
+    if (!button) return;
+    if (button.dataset.view) {
+      const run = meta.saved.find(r=>r.saved_id===button.dataset.view);
+      $("#catalogDialog").close();
+      location.hash = "models";
+      document.dispatchEvent(new CustomEvent("viewSaved",{detail:run}));
+      return;
+    }
+    const status = $("#saveStatus");
+    button.disabled = true;
+    status.textContent = "Saving model…";
+    try {
+      const {run,path} = await api("save",{},{id:button.dataset.save});
+      meta.saved = [run,...meta.saved.filter(r=>r.saved_id!==run.saved_id)];
+      publishSaved();
+      button.outerHTML = saveAction(run.saved_id);
+      status.textContent = "Saved to "+path;
+    } catch(e) {
+      button.disabled = false;
+      status.textContent = e.message;
+    }
+  });
+  document.addEventListener("saveScores",async e=>{
+    const status = $("#csvStatus");
+    const button = $("#export");
+    button.disabled = true;
+    status.textContent = "Saving scores…";
+    try {
+      await (setup ??= initialize());
+      const {path} = await api("export",{},{csv:e.detail});
+      status.textContent = "Saved to "+path;
+    } catch(e) {
+      status.textContent = e.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+  async function route() {
+    const page = Object.hasOwn(pages,location.hash.slice(1)) ? location.hash.slice(1) :
+      location.hash === "#models" ? "models" : "games";
+    document.querySelectorAll("#workspace a").forEach(a => {
+      const active = a.hash === "#"+page;
+      $(a.hash).hidden = !active;
+      a.setAttribute("aria-current",active ? "page" : "false");
+    });
+    window.scrollTo(0,0);
+    if (page === "models") return;
+    const pane = $("#"+page);
+    if (pane.dataset.ready) return;
+    pane.innerHTML = loading;
+    try {
+      await (setup ??= initialize());
+      if (pane.dataset.ready) return;
+      pages[page]();
+      pane.dataset.ready = "true";
+    } catch(e) {
+      setup = null;
+      pane.innerHTML = `<section>${error(e)}<p>Start the local server and open its localhost address.</p>
+        <pre>uv run --locked python -m satlab.lab</pre></section>`;
+    }
+  }
+  window.addEventListener("hashchange",route);
+  setup = initialize().catch(e=>{
+    setup = null;
+    $("#csvStatus").textContent = "Could not load local models. "+e.message;
+  });
+  route();
+})();

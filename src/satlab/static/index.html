@@ -1,0 +1,42 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saturday Labs</title>
+<link rel="stylesheet" href="dashboard.css">
+<link rel="stylesheet" href="lab.css">
+<script defer src="catalog.js"></script>
+<script defer src="metadata.js"></script>
+<script defer src="dashboard.js"></script>
+<script defer src="lab.js"></script>
+</head>
+<body>
+<header><div class="wrap row">
+<svg width="36" height="30" viewBox="0 0 36 30" aria-hidden="true"><path fill="#ed4926" d="M0 26 12 4h7L7 26zm10 0L22 4h7L17 26zm10 0 8-15h7l-8 15z"/></svg>
+<strong>Saturday Labs</strong>
+<div id="workspace" aria-label="Workspace" role="navigation">
+<a href="#games">Games</a><a href="#models">Models</a><a href="#data">Features</a><a href="#train">Train &amp; evaluate</a>
+</div>
+<button id="notes" class="right">Catalog notes ↗</button>
+<button class="primary" id="savedModels">Saved models</button>
+</div></header>
+<main class="wrap">
+<div id="models" hidden>
+<div class="row headline"><h1>Model explorer</h1><span id="count"></span></div>
+<nav aria-label="Prediction task"></nav>
+<p id="metricHelp"></p>
+<div class="row filters" id="filters"></div>
+<div id="csvStatus" role="status"></div>
+<div id="results" class="grid">
+<p>Catalog unavailable. Place catalog.js next to index.html and reload.</p>
+</div>
+<section id="details" aria-label="Run inspector" tabindex="-1"></section>
+</div>
+<div id="data" hidden></div>
+<div id="games" hidden></div>
+<div id="train" hidden></div>
+</main>
+<dialog id="catalogDialog"><form method="dialog"><button class="right">Close</button></form><article></article></dialog>
+</body>
+</html>

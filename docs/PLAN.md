@@ -51,7 +51,7 @@ Research design for the [hypothesis catalog](research/PROJECT_SPEC.md#3-model-an
 
 ### Local research data
 
-Run from the repository root with the existing private archive. A fresh clone contains code and synthetic tests only. Keep downloaded data, provider manifests and generated tables under ignored `.local/`. Use `--base PATH` for a separate workspace with the same `data/` layout.
+Run from the repository root with the existing private archive. A fresh clone includes the fitted research models and aggregate scores in [the zoo](../zoo/). Keep downloaded data, provider manifests, generated tables and custom runs under ignored `.local/`. Use `--base PATH` for a separate workspace with the same `data/` layout.
 
 1. After acquisition or a code change, run `uv run --locked python -m satlab.domains.cfb.research build`. Inspect changed source manifests before rebuilding. It checks recorded hashes, publisher digests where present, file formats and table constraints. Each successful build publishes a version under `.local/verified/` and updates `CURRENT` last. A failed build leaves the previous version intact.
 2. Before an experiment, run `uv run --locked python -m satlab.domains.cfb.research verify` or call `from satlab.domains.cfb.research import verified_tables` and `tables = verified_tables()`. Use the returned directory and record `tables.parent.name` with the experiment. Verification rechecks input bytes, table hashes and schemas, manifest ID and build code. Investigate drift before rebuilding. The version's `manifest.json` contains counts, checksums and exclusions.
@@ -73,6 +73,40 @@ Source files outside these exports, including recruiting, transfers, rankings an
 - Run `uv run --locked python -m satlab.domains.cfb.news build`, then use the same command with `verify` or `replay --minutes 90`. Replay includes all games in sampled seasons, saves the feature partition and reports visible coverage. The news version pins its football input. A new football version requires a new news build.
 - For an existing CFB experiment, use `attach --home PATH --snapshot ID` on the news command. Supply the returned child snapshot to the experiment. Use `features: [form, elo, news]` and compare against `[form, elo]` on the same child, games, model and splits. The adapter requires matching schedule keys, provider team IDs and kickoff times. Keep news out of default models until it improves held-out results. Compare coverage-only columns against coverage plus tone to detect publisher selection effects.
 - The [shared feature](../src/satlab/core/news.py) uses only visible stories published in the seven days before each decision. It deduplicates normalized headlines per subject and group. The football adapter excludes game-day guides. For each side, count visible previews, average English VADER compound tone, and measure hours since the latest publication. Zero articles yields missing tone and age. A neutral headline scores zero. A disclosed edit delays availability until the edit time. Unknown receipt and headline history prevent live claims. Team communications can reflect promotional language. Never call a network model inside replay or fitting.
+
+### Batch 1 and local dashboard
+
+- **Check the published models** with `uv run --locked python -m satlab.domains.cfb.batch verify --output .`. This verifies the catalog, archive and individual fitted states without football data. The 24 variants across eight seasons and two training pools produce 384 runs. Identical states share an archive entry. These research versions have no production alias.
+- **Rebuild with the local archive** using `uv run --locked python -m satlab.domains.cfb.batch run`. The default destination is `.local/batch1`. Training refuses to overwrite existing output. To test a longer publication delay, append `--output .local/batch24 --delay-hours 24`. The runner checks every saved model against its held-out predictions before publishing. Repeat that check with `uv run --locked python -m satlab.domains.cfb.batch replay`. Pass the same `--output` for an alternate batch.
+- **Open the dashboard** with `uv run --locked python -m satlab.lab` and visit [127.0.0.1:8765](http://127.0.0.1:8765/). The loopback server requires the matching private archive and local batch. It checks the input hashes at startup. Use `--output` to select another batch. Choose a task, metric, pool and season under **Models**. **Features** shows input distributions and missingness by team and season.
+- **Games** opens the field. Use **All games** for the schedule or **Inspect games** from a model or a completed job to restrict it to evaluated games. Home attacks right. Recorded spots show field position, not player paths. Play descriptions, EPA and final scores are retrospective.
+- **Win chances** shows the selected margin model's fixed pregame estimate using its predicted margin and fitted residual scale. Drive probabilities refer to the outcome of the selected drive. A separate logistic model estimates the home win probability before eligible regulation snaps using the score, clock, possession, field position, down, distance, venue and pregame Elo. Changing the pregame selector only changes the pregame estimate. A missing estimate is never treated as 50%.
+- **Fit the in-game models** after the batch with `uv run --locked python -m satlab.domains.cfb.in_game`. This builds one model per evaluation or stress season in `.local/batch1/zoo/in_game/` from earlier eligible seasons. The reported log loss and Brier score weight games equally. No estimate is shown for overtime, kickoffs or incomplete states. These retrospective estimates do not use the current play's outcome. Verify the eight published versions separately with `zoo.verify(Path("zoo/in_game"))`. For inference, `in_game.predict_game` takes the local batch path, season, game ID, home team ID and verified game plays. It returns home win probabilities keyed by play number.
+- **Train & evaluate** queues a background fit with the selected feature set, estimator, parameters, seed, holdout and history. The worker scores the registered control on identical rows and reports the change in primary loss after shuffling each input. Repeated tuning on a holdout makes that season exploratory. Keep the server running until jobs finish. Interrupted jobs show as failed on restart.
+- **Save to zoo** copies a completed job into `.local/batch1/zoo/custom/<job_id>/` with its fitted states, settings, diagnostics and held-out predictions. **Saved models** reopens it in the matching season and pool. Single-season fits stay out of historical means. **Save CSV to zoo** writes the leaderboard under `.local/batch1/zoo/exports/`. Only reviewed `catalog.js` and `models.zip` belong in the repository's `zoo/`.
+
+Load a published model in Python with a Polars frame containing the named numeric inputs. For a passer model, include all candidates for each `game_id, team_id` group, including candidate 0.
+
+```python
+from pathlib import Path
+from satlab.core import zoo
+from satlab.models import portable
+
+state = zoo.load(Path("zoo"), "margin/t02/2025/full")
+features = state["columns"]
+predictions = portable.predict(state, frame)
+```
+
+**Evaluation details.** The pregame cutoff is 90 minutes before scheduled kickoff. Prior game results become visible 12 hours after kickoff by assumption. For margin and regulation totals, the latest eligible training season supplies forward residuals for uncertainty estimates. The margin ensemble fits normalized nonnegative weights on that same inner split and refits the five component models on all eligible training rows. Gains use 2,000 paired resamples of weeks and equal weight per game within season. The historical mean weights each primary season equally and excludes 2020.
+
+| Task | What the score measures |
+|---|---|
+| Margin (T01, T02) | Absolute error in home points minus away points against an Elo baseline. |
+| Pace (D01) | Regulation total points CRPS versus fixed pace. The models combine predicted possessions with historical scoring rates. |
+| Drives (D02) | Eight-class log loss conditioned on observed regulation drive starts. These inputs become known during the game. |
+| Passer (R01) | Log loss for the first-half pass-attempt leader. Candidates come from the previous eight team games within 400 days plus an unseen option. This target cannot establish lineup or injury knowledge. |
+
+Historical scores measure predictive performance. Profitability requires separate evidence on executable prices, timing, fees and fills. Football inputs include ESPN data from [SportsDataverse](https://github.com/sportsdataverse/sportsdataverse-data) (sportsdataverse.org, CC BY 4.0) and NCAA score checks. The pipeline filters, joins and transforms the source records into features, fitted models and aggregate statistics.
 
 ## Phase 1 — Establish trustworthy inputs
 
