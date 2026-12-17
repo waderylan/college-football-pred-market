@@ -15,7 +15,8 @@ PLAY = "8100000101"
 PAPER_MODEL = "fixture-winner-v1"
 
 
-def _paper_packets(recorder, writer, game, ticker, book):
+def _paper_packets(recorder, writer, game, ticker, book, *, settle=False):
+    from satlab.core.journal import Event
     from satlab.core.store import canonical_json
     from satlab.domains.cfb.live_state import reduce_game
     from satlab.markets.feeds.kalshi import parse_book
@@ -69,6 +70,47 @@ def _paper_packets(recorder, writer, game, ticker, book):
         )
     recorder.now()
     offer("3")
+    if settle:
+        at = recorder.now()
+        final = next(
+            row["payload"]
+            for row in reversed(events)
+            if row["game_id"] == game and row["kind"] == "game_state"
+        )
+        recorder._commit(
+            writer,
+            "paper-final",
+            None,
+            at,
+            [
+                Event(
+                    "game_state",
+                    game,
+                    final | {"lifecycle": "final", "home_score": 28, "away_score": 14},
+                    game_id=game,
+                ),
+            ],
+            provenance="synthetic",
+        )
+        at = recorder.now()
+        recorder._commit(
+            writer,
+            "paper-settlement",
+            None,
+            at,
+            [
+                Event(
+                    "settlement",
+                    ticker,
+                    {"result": "yes", "status": "settled", "settlement_value": "1"},
+                    game_id=game,
+                    contract_id=ticker,
+                    event_at=at,
+                ),
+            ],
+            source="kalshi",
+            provenance="synthetic",
+        )
 
 
 def game_rows():
@@ -208,7 +250,7 @@ def demo(home, key, *, hold=False, wait=None, scenario=SCENARIO):
     key = recording_id(key)
     clock = iter(ANCHOR + timedelta(seconds=i) for i in range(300))
     recorder = Recorder(home, key, Settings(retain_espn=True), now=lambda: next(clock))
-    if scenario not in (SCENARIO, "replay", "paper"):
+    if scenario not in (SCENARIO, "replay", "paper", "portfolio"):
         raise ValueError("Unknown recording demo")
     manifest = {"scenario": scenario, "date": SLATE.isoformat(), "version": 3}
     existing = recorder.journal.status()
@@ -307,8 +349,15 @@ def demo(home, key, *, hold=False, wait=None, scenario=SCENARIO):
                 cursor={"history": {first.game_id: cursor}},
                 provenance="synthetic",
             )
-            if scenario == "paper":
-                _paper_packets(recorder, writer, first.game_id, ticker, book)
+            if scenario in {"paper", "portfolio"}:
+                _paper_packets(
+                    recorder,
+                    writer,
+                    first.game_id,
+                    ticker,
+                    book,
+                    settle=scenario == "portfolio",
+                )
             if scenario == "replay":
                 payload = _scoring_packet(payload)
                 items, cursor = espn.summary_events(

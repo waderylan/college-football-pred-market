@@ -162,7 +162,7 @@ To try seeking, record `uv run --locked satlab record demo --scenario replay --i
 
 ## Phase 5 — Reconcile positions and cash
 
-- [ ] M05 Account for every simulated cash change and settlement
+- [x] M05 Account for every simulated cash change and settlement
 
 **Goal** Read cash, reserved amount, open cost, realized P&L and exposure. Inspect the source decision and settlement for any line.
 
@@ -176,6 +176,8 @@ To try seeking, record `uv run --locked satlab record demo --scenario replay --i
 4. Paper trading → Portfolio starts with cash, reserved, open cost and realized P&L. Filter by account, time and game. Positions show pending settlement, costs and size. Clicking a row opens its proof chain through quote, forecast, field and rule. Add `paper account --id ID --through-seq N` and a local ledger export with the pinned cursor.
 
 **Verify** Use `tests/acceptance/test_live_m05.py`.
+
+**Local operation** Record and seal the `portfolio` demo scenario for a synthetic partial fill and venue settlement. After running it, use the Portfolio cursor to inspect balances before and after settlement. Use `paper account --id ID --through-seq N --export PATH` for a local JSON export. The cursor is a ledger entry number.
 
 - `test_live_cash_conservation` A $10 account buying three at total $1.77 has $8.23 cash and open cost $1.77. A win pays $3 and yields $11.23 cash and $1.23 realized profit. Loss yields $8.23 and −$1.77.
 - `test_live_settlement_revision` Preserve the prior report after a winning settlement is revised to a full refund. New cash equals $10. A repeated revision posts nothing. A football final alone leaves the position pending.

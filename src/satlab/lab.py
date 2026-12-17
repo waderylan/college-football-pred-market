@@ -523,6 +523,28 @@ def serve(lab, port):
                 return self._json(paper.models(params["recording"], params["snapshot"]))
             if path == "/api/paper/status":
                 return self._json(paper.status(params["job"]))
+            if path == "/api/paper/account":
+                from satlab.markets.ledger import Ledger
+
+                through = int(params["through"]) if "through" in params else None
+                return self._json(
+                    Ledger(lab.recordings.base, params["account"]).report(
+                        through, game=params.get("game")
+                    )
+                )
+            if path == "/api/paper/proof":
+                from satlab.core.sealing import load
+
+                _, data = load(
+                    lab.recordings.base, params["recording"], params["snapshot"]
+                )
+                seq = int(params["seq"])
+                row = next(
+                    (event for event in data["events"] if event["seq"] == seq), None
+                )
+                if row is None:
+                    raise KeyError("Unknown sealed observation")
+                return self._json(row)
             if path.startswith("/api/replay/"):
                 from satlab.domains.cfb.replay_dashboard import (
                     FootballReplay,

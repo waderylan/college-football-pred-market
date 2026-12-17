@@ -27,6 +27,7 @@ window.SatlabPaper = async (pane, api) => {
           <label>Hypothetical fee per unit ($) <input id="paperFee" type="number" min="0" max="1" step="0.001" value="0.01" required></label>
           <label>Minimum edge <input id="paperEdge" type="number" min="0" max="1" step="0.001" value="0.02" required></label>
           <label>Size <input id="paperSize" type="number" min="1" max="100" value="5" required></label>
+          <label>Starting budget ($) <input id="paperBudget" type="number" min="0.01" step="0.01" value="10" required></label>
           <label>Delay (seconds) <input id="paperDelay" type="number" min="0" max="120" value="2" required></label>
         </div>
         <p id="paperPreview"></p>
@@ -36,7 +37,8 @@ window.SatlabPaper = async (pane, api) => {
       </form>
       <p id="paperStatus" role="status"></p>
     </section>
-    <section id="paperResult"></section>`;
+    <section id="paperResult"></section>
+    <section id="paperPortfolio" hidden></section>`;
 
   function preview() {
     const max = Number(field("Size").value) * (1 + Number(field("Fee").value));
@@ -64,6 +66,67 @@ window.SatlabPaper = async (pane, api) => {
     field("Result").innerHTML = `<h2>Simulation timeline</h2>
       <p>Cash ${dollar(result.cash)} · Reserved ${dollar(result.reserved)}</p>
       ${rows || "<p>No compatible forecast and matched market checkpoints in this recording.</p>"}`;
+    if (result.portfolio) portfolio(result);
+  }
+
+  function portfolio(result) {
+    const panel = field("Portfolio");
+    const account = result.portfolio.account;
+    const inputs = result.inputs;
+    const active = result.portfolio;
+    panel.hidden = false;
+    panel.innerHTML = `<h2>Portfolio</h2>
+      <p>Account <code>${escape(account)}</code></p>
+      <label>Through ledger entry <input id="paperCursor" type="number" min="0" max="${active.through_seq}" value="${active.through_seq}"></label>
+      <label>Game <select id="paperPortfolioGame"><option value="">All games</option>
+        ${[...new Set(Object.values(active.positions).map(row => row.game_id))].map(game =>
+          `<option value="${escape(game)}">${escape(game)}</option>`).join("")}
+      </select></label>
+      <div id="paperBalances"></div><div id="paperPositions"></div>
+      <pre id="paperProof" tabindex="0" hidden></pre>`;
+    const draw = report => {
+      field("Balances").innerHTML = `<dl><dt>Cash</dt><dd>${dollar(report.cash)}</dd>
+        <dt>Reserved</dt><dd>${dollar(report.reserved)}</dd>
+        <dt>Open cost</dt><dd>${dollar(report.open_cost)}</dd>
+        <dt>Realized P&amp;L</dt><dd>${dollar(report.realized_pnl)}</dd></dl>`;
+      field("Positions").innerHTML = Object.values(report.positions).map(position => {
+        const proof = position.proof;
+        const links = [["Field state", proof.state_seq], ["Decision quote", proof.decision_quote_id],
+          ["Fill quote", proof.fill_quote_id], ["Venue settlement", position.settlement?.proof.event_seq]];
+        return `<details><summary>${escape(position.game_id)} · ${position.quantity} units · ${dollar(position.cost)}</summary>
+          <p>${escape(position.settlement?.outcome || position.settlement_reason || "Awaiting a confirmed venue settlement")}</p>
+          <p>Liquidation value unavailable</p>
+          <p>Model ${escape(proof.forecast_digests?.join(", "))}</p>
+          <p>Rule digest <code>${escape(proof.rule_digest)}</code></p>
+          <div class="row">${links.filter(([,seq]) => seq != null).map(([name,seq]) =>
+            `<button type="button" data-paper-proof="${seq}">${name}</button>`).join("")}</div></details>`;
+      }).join("") || "<p>No filled positions at this cursor.</p>";
+      field("Proof").hidden = true;
+      for (const button of field("Positions").querySelectorAll("[data-paper-proof]")) {
+        button.addEventListener("click", async () => {
+          const box = field("Proof");
+          box.hidden = false;
+          try {
+            const observation = await api("paper/proof", {recording: inputs.recording,
+              snapshot: inputs.snapshot, seq: button.dataset.paperProof});
+            box.textContent = JSON.stringify(observation, null, 2);
+          } catch (error) {
+            box.textContent = error.message;
+          }
+        });
+      }
+    };
+    const refresh = async () => {
+      try {
+        draw(await api("paper/account", {account, through: field("Cursor").value,
+          game: field("PortfolioGame").value}));
+      } catch (error) {
+        field("Positions").textContent = error.message;
+      }
+    };
+    field("Cursor").addEventListener("change", refresh);
+    field("PortfolioGame").addEventListener("change", refresh);
+    draw(active);
   }
 
   async function choose() {
@@ -109,6 +172,7 @@ window.SatlabPaper = async (pane, api) => {
       execution: {
         strategy: field("Strategy").value, fee: field("Fee").value, threshold: field("Edge").value,
         size: Number(field("Size").value), game_cap: Number(field("Size").value),
+        starting_cash: field("Budget").value,
         latency_seconds: Number(field("Delay").value)
       }
     };

@@ -167,6 +167,9 @@ def replay(data, spec, sim, *, cancel=None, paced=False):
     last_event = max(
         (timestamp(row["known_at"], "known_at") for row in data["events"]), default=None
     )
+    if actions and sim.accounting:
+        first = min(timestamp(row[0], "paper clock") for row in actions)
+        sim.accounting.begin(sim.config.starting_cash, first)
     for at, kind, _, action in sorted(
         actions, key=lambda row: (timestamp(row[0], "replay clock"), row[1], row[2])
     ):
@@ -233,30 +236,41 @@ def replay(data, spec, sim, *, cancel=None, paced=False):
                 sim.invalidate(key, at, "book_reset")
             else:
                 sim.book(key, _quote(action, statuses.get(key, "open")), at)
+        elif action["kind"] == "settlement" and sim.accounting:
+            sim.advance(at)
+            sim.accounting.settlement(action, contracts.get(key), at)
     else:
         if sim.now is not None:
             sim.finish(max(sim.now, last_event or sim.now) + timedelta(seconds=1))
     return plain(sim.result())
 
 
-def run(home, recording, snapshot, spec, *, cancel=None, paced=False):
+def run(home, recording, snapshot, spec, *, cancel=None, paced=False, account_id=None):
+    from satlab.domains.cfb.paper_accounting import PaperAccounting
     from satlab.markets.execution import Executor
+    from satlab.markets.ledger import Ledger
 
     pins = config_spec(spec)
     manifest, data = load(home, recording, snapshot)
     cards = model_cards(data)
     if not set(pins["models"]) <= {row["digest"] for row in cards}:
         raise ValueError("The selected model is unavailable in this sealed recording")
-    sim = Executor(Config(**pins["execution"]))
-    result = replay(data, pins, sim, cancel=cancel, paced=paced)
     inputs = {
         "recording": recording,
         "snapshot": snapshot,
         "config": pins,
         "policy_version": 1,
     }
+    key = digest(inputs)
+    accounting = PaperAccounting(Ledger(home, account_id or key))
+    sim = Executor(Config(**pins["execution"]), accounting)
+    result = replay(data, pins, sim, cancel=cancel, paced=paced)
+    portfolio = accounting.report()
     return result | {
-        "id": digest(inputs),
+        "id": key,
+        "cash": portfolio["cash"],
+        "reserved": portfolio["reserved"],
+        "portfolio": portfolio,
         "inputs": inputs,
         "simulated": True,
         "cancelled": bool(cancel and cancel.is_set()),

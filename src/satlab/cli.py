@@ -178,7 +178,9 @@ def main() -> int:
         recording_actions.add_parser(name).add_argument("--id", required=True)
     record_demo = recording_actions.add_parser("demo")
     record_demo.add_argument(
-        "--scenario", choices=["saturday", "replay", "paper"], default="saturday"
+        "--scenario",
+        choices=["saturday", "replay", "paper", "portfolio"],
+        default="saturday",
     )
     record_demo.add_argument("--id", default="demo01")
     record_seal = recording_actions.add_parser("seal")
@@ -197,6 +199,11 @@ def main() -> int:
     paper_run.add_argument("--recording", required=True)
     paper_run.add_argument("--snapshot", required=True)
     paper_run.add_argument("--config", type=Path, required=True)
+    paper_account = paper_actions.add_parser("account")
+    paper_account.add_argument("--id", required=True)
+    paper_account.add_argument("--through-seq", type=int)
+    paper_account.add_argument("--game")
+    paper_account.add_argument("--export", type=Path)
     live = commands.add_parser("live")
     live_actions = live.add_subparsers(dest="live_action", required=True)
     inspect = live_actions.add_parser("inspect")
@@ -256,9 +263,19 @@ def main() -> int:
                     else journal.status()
                 )
         elif args.command == "paper":
-            from satlab.domains.cfb.paper_replay import read_config, run
+            if args.paper_action == "account":
+                from satlab.markets.ledger import Ledger
 
-            result = run(home, args.recording, args.snapshot, read_config(args.config))
+                result = Ledger(home, args.id).report(args.through_seq, game=args.game)
+                if args.export:
+                    with args.export.open("x", encoding="utf-8") as target:
+                        target.write(canonical_json(result) + "\n")
+            else:
+                from satlab.domains.cfb.paper_replay import read_config, run
+
+                result = run(
+                    home, args.recording, args.snapshot, read_config(args.config)
+                )
         elif args.command == "replay":
             from satlab.core.sealing import verify
 

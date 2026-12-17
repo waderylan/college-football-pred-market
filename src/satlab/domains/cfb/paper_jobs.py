@@ -44,6 +44,7 @@ class PaperJobs:
                 pins,
                 cancel=cancel,
                 paced=True,
+                account_id=key,
             )
             status = {
                 "status": "stopped" if result["cancelled"] else "complete",

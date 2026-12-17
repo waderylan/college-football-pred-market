@@ -48,8 +48,9 @@ class Config:
 class Executor:
     """One counterfactual account. Apply only observations visible at its clock."""
 
-    def __init__(self, config):
+    def __init__(self, config, accounting=None):
         self.config = config
+        self.accounting = accounting
         self.cash = config.starting_cash
         self.reserved = Decimal(0)
         self.rows = []
@@ -72,6 +73,8 @@ class Executor:
         return at
 
     def _close(self, order, reason):
+        if self.accounting and not order["fill_size"]:
+            self.accounting.release(order, self.now)
         self.reserved -= order["reserved"]
         self._orders.pop(order["id"], None)
         order["reason"] = reason
@@ -103,6 +106,9 @@ class Executor:
 
     def game(self, game):
         return self._game.get(game, {})
+
+    def advance(self, at):
+        self._tick(at)
 
     def invalidate(self, key, at, reason):
         self.book(key, {"status": reason}, at)
@@ -176,6 +182,8 @@ class Executor:
                 fill_at=at,
                 fill_price=price,
             )
+            if self.accounting:
+                self.accounting.fill(order, at)
             self._close(
                 order, "partial_fill" if n < order["size_requested"] else "filled"
             )
@@ -257,6 +265,12 @@ class Executor:
             return row
         row["rule_digest"] = contract.get("rule_digest")
         row["state_digest"] = state.get("digest")
+        row["terms"] = {
+            "currency": terms.currency,
+            "settlement_authority": terms.settlement_authority,
+            "void_terms": terms.void_terms,
+        }
+        row["game_cap"] = self.config.game_cap
         if not qualified or (horizon == "presnap" and snap is None):
             row["reason"] = "timing_unqualified"
             return row
@@ -305,6 +319,8 @@ class Executor:
             return row
         self.reserved += reserve
         row.update(reserved=reserve, reason="pending")
+        if self.accounting:
+            self.accounting.reserve(row, at)
         self._orders[row["id"]] = row
         return row
 
