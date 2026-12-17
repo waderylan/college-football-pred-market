@@ -128,7 +128,7 @@ Milestone count = 12
 - `test_scoring_oracles` scores y=[1,0], p=[0.8,0.25] for Brier 0.05125 and log loss −log(0.6)/2. CRPS at y=1 for [0,2] is 0.5. Compare seeded examples to the quadratic oracle. Reject p=1.1 rather than clipping it into validity.
 - `test_paired_group_weight` gives 100 repeated observations with absolute error 0 in group A and one with error 10 in B. Expect 5. Remove one candidate prediction via explicit abstention, check changed paired coverage and equal matched keys. Identical candidates have zero paired interval.
 
-- [ ] M06 Run an experiment from one versioned config
+- [x] M06 Run an experiment from one versioned config
 
 **Goal** One command must fit competing models on the same folds and write enough information to reproduce the result without a notebook.
 

@@ -6,7 +6,15 @@ build-backend = "hatchling.build"
 name = "satlab"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
-dependencies = ["polars>=1,<2", "tzdata; sys_platform == 'win32'"]
+dependencies = [
+    "numpy>=2,<3",
+    "polars>=1,<2",
+    "pydantic>=2,<3",
+    "pyyaml>=6,<7",
+    "scikit-learn>=1.10,<2",
+    "threadpoolctl>=3,<4",
+    "tzdata; sys_platform == 'win32'",
+]
 
 [project.scripts]
 satlab = "satlab.cli:main"

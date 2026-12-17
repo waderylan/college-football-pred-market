@@ -1,0 +1,18 @@
+version: 1
+experiment: T01
+variant: "002"
+domain: cfb
+task: pregame_win
+minutes_before: 90
+features: [form, elo]
+models:
+  - {id: prevalence, estimator: prevalence}
+  - {id: logistic, estimator: logistic, C: 1.0}
+metric: log_loss
+diagnostics: [brier]
+baseline: prevalence
+windows:
+  - ["2025-09-15T00:00:00Z", "2025-09-22T00:00:00Z"]
+  - ["2025-09-22T00:00:00Z", "2025-09-29T00:00:00Z"]
+score_as_of: "2025-10-15T00:00:00Z"
+seed: 42

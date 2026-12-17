@@ -117,6 +117,9 @@ def main() -> int:
     split = commands.add_parser("split")
     split.add_argument("--id", required=True)
     split.add_argument("--windows", type=Path, required=True)
+    experiment = commands.add_parser("run")
+    experiment.add_argument("config", type=Path)
+    experiment.add_argument("--snapshot", required=True)
     football = commands.add_parser("cfb")
     football_actions = football.add_subparsers(dest="action", required=True)
     football_import = football_actions.add_parser("import")
@@ -148,6 +151,10 @@ def main() -> int:
             from satlab.catalog import materialize_cfb_folds
 
             result = materialize_cfb_folds(home, args.id, args.windows)
+        elif args.command == "run":
+            from satlab.catalog import run_config
+
+            result = run_config(home, args.config, args.snapshot)
         elif args.command == "cfb":
             if args.action == "import":
                 from satlab.domains.cfb.source import import_cfb

@@ -21,8 +21,9 @@ class _Window:
 class _Label:
     revision: int
     available_at: datetime
-    target: float
+    target: float | None
     provenance: str | None
+    reason: str | None
 
 
 def _records(data):
@@ -84,15 +85,18 @@ def _labels(labels, selected: set[str]) -> dict[str, list[_Label]]:
             row.get("label_available_at"), f"{row_id}.label_available_at"
         )
         target = row.get("target")
-        if type(target) not in (int, float):
+        reason = row.get("reason")
+        if target is None and reason is not None:
+            reason = key_string(reason, f"{row_id}.reason")
+        elif reason is not None or type(target) not in (int, float):
             raise ContractError("invalid_number", f"{row_id}.target")
+        else:
+            target = finite(target, f"{row_id}.target")
         provenance = row.get("provenance")
         if provenance is not None:
             provenance = key_string(provenance, f"{row_id}.label_provenance")
         indexed[row_id].append(
-            _Label(
-                revision, available_at, finite(target, f"{row_id}.target"), provenance
-            )
+            _Label(revision, available_at, target, provenance, reason)
         )
     for revisions in indexed.values():
         revisions.sort(key=lambda label: label.revision, reverse=True)
@@ -130,6 +134,8 @@ def build_folds(decisions, labels, windows, score_as_of: str | datetime) -> dict
     Every selected row of a group shares membership within a fold. Training
     uses labels strictly before the start. Evaluation retains unlabeled rows
     and selects labels through the inclusive scoring time.
+    A visible null target with an explicit reason excludes its group and
+    supersedes any earlier label revisions for that row.
     """
     schedule = _windows(windows)
     cutoff = timestamp(score_as_of, "score_as_of")
@@ -148,24 +154,31 @@ def build_folds(decisions, labels, windows, score_as_of: str | datetime) -> dict
         train_start, evaluation_start = len(train), len(evaluation)
         for rows in ordered_groups:
             first, last = rows[0]["decision_at"], rows[-1]["decision_at"]
+            visible_labels = [None] * len(rows)
             if last < window.start:
-                training_labels = [
+                visible_labels = [
                     _visible(indexed, row["row_id"], window.start, include_at=False)
                     for row in rows
                 ]
-                if all(label is not None for label in training_labels):
+                reason = _exclusion_reason(visible_labels)
+                if reason is None and all(
+                    label is not None for label in visible_labels
+                ):
                     train.extend(
                         _assignment(row, window, label)
-                        for row, label in zip(rows, training_labels, strict=True)
+                        for row, label in zip(rows, visible_labels, strict=True)
                     )
                     continue
-                reason = "label_unavailable"
+                reason = reason or "label_unavailable"
             elif window.start <= first and last < window.end:
-                evaluation.extend(
-                    _assignment(row, window, scoring_labels[row["row_id"]])
-                    for row in rows
-                )
-                continue
+                visible_labels = [scoring_labels[row["row_id"]] for row in rows]
+                reason = _exclusion_reason(visible_labels)
+                if reason is None:
+                    evaluation.extend(
+                        _assignment(row, window, label)
+                        for row, label in zip(rows, visible_labels, strict=True)
+                    )
+                    continue
             elif first < window.end:
                 reason = "cross_boundary"
             else:
@@ -175,13 +188,24 @@ def build_folds(decisions, labels, windows, score_as_of: str | datetime) -> dict
                     **row,
                     "fold_id": window.fold_id,
                     "cutoff": window.start,
-                    "label_revision": None,
+                    "label_revision": label.revision if label is not None else None,
                     "reason": reason,
                 }
-                for row in rows
+                for row, label in zip(rows, visible_labels, strict=True)
             )
         if len(train) == train_start:
             raise ContractError("empty_training", window.fold_id, 3)
         if len(evaluation) == evaluation_start:
             raise ContractError("empty_evaluation", window.fold_id, 3)
     return {"train": train, "evaluation": evaluation, "exclusions": exclusions}
+
+
+def _exclusion_reason(labels: list[_Label | None]) -> str | None:
+    return next(
+        (
+            label.reason
+            for label in labels
+            if label is not None and label.reason is not None
+        ),
+        None,
+    )

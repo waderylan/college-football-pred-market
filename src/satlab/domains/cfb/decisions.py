@@ -15,14 +15,15 @@ from satlab.domains.cfb.source import (
 
 HORIZONS = (4320, 1440, 90, 30, 5)
 TASK = "pregame_margin"
+WIN_TASK = "pregame_win"
 
 
 def cfb_decisions(home: Path, snapshot_id: str, minutes: int) -> dict:
     return build_decisions(read_snapshot(home, snapshot_id), minutes)
 
 
-def build_decisions(snapshot: Snapshot, minutes: int) -> dict:
-    decisions, exclusions, latest = _cohort(snapshot, minutes)
+def build_decisions(snapshot: Snapshot, minutes: int, *, task: str = TASK) -> dict:
+    decisions, exclusions, latest = _cohort(snapshot, minutes, task)
     outcomes = defaultdict(list)
     for fact in snapshot.facts:
         if fact["source"] == OUTCOME_SOURCE and not fact["tombstone"]:
@@ -39,7 +40,7 @@ def build_decisions(snapshot: Snapshot, minutes: int) -> dict:
             []
             if canceled
             else _labels(
-                row_id, decision["home_id"], decision["away_id"], outcomes[game]
+                row_id, decision["home_id"], decision["away_id"], outcomes[game], task
             )
         )
         labels.extend(revisions)
@@ -62,7 +63,9 @@ def pregame_decisions(snapshot: Snapshot, minutes: int) -> list[dict]:
     return decisions
 
 
-def _cohort(snapshot: Snapshot, minutes: int) -> tuple[list[dict], Counter, dict]:
+def _cohort(
+    snapshot: Snapshot, minutes: int, task: str = TASK
+) -> tuple[list[dict], Counter, dict]:
     if minutes not in HORIZONS:
         raise ContractError("invalid_horizon", "minutes")
     metadata = [fact for fact in snapshot.facts if fact["source"] == IMPORT_SOURCE]
@@ -88,7 +91,7 @@ def _cohort(snapshot: Snapshot, minutes: int) -> tuple[list[dict], Counter, dict
             decision_at = kickoff - timedelta(minutes=minutes)
         except OverflowError:
             continue
-        row_id = _row_id(fact, minutes, decision_at)
+        row_id = _row_id(fact, minutes, decision_at, task)
         candidates[row_id] = fact
         requests.append(
             {
@@ -127,7 +130,7 @@ def _cohort(snapshot: Snapshot, minutes: int) -> tuple[list[dict], Counter, dict
                 "subject_id": home,
                 "decision_at": match["decision_at"],
                 "horizon": minutes,
-                "task": TASK,
+                "task": task,
                 "schedule_revision": fact["revision"],
                 "home_id": home,
                 "away_id": away,
@@ -148,12 +151,12 @@ def _cohort(snapshot: Snapshot, minutes: int) -> tuple[list[dict], Counter, dict
     return sorted(decisions, key=lambda row: row["row_id"]), exclusions, latest
 
 
-def _row_id(fact: dict, minutes: int, decision_at: datetime) -> str:
+def _row_id(fact: dict, minutes: int, decision_at: datetime, task: str) -> str:
     identity = [
         "cfb",
         fact["key"],
         fact["payload"]["home_id"],
-        TASK,
+        task,
         minutes,
         fact["revision"],
         decision_at,
@@ -170,19 +173,27 @@ def _division_exclusion(payload: dict) -> str | None:
     return "non_fbs" if divisions != {"FBS"} else None
 
 
-def _labels(row_id: str, home: str, away: str, outcomes: list[dict]) -> list[dict]:
+def _labels(
+    row_id: str, home: str, away: str, outcomes: list[dict], task: str
+) -> list[dict]:
     labels = []
     for fact in outcomes:
         payload = fact["payload"]
         if (payload["home_id"], payload["away_id"]) != (home, away):
             continue
+        margin = payload["home_score"] - payload["away_score"]
+        if task == WIN_TASK:
+            target = float(margin > 0) if margin else None
+        else:
+            target = float(margin)
         labels.append(
             {
                 "row_id": row_id,
-                "target": float(payload["home_score"] - payload["away_score"]),
+                "target": target,
                 "label_available_at": fact["known_at"],
                 "revision": fact["revision"],
                 "provenance": fact["provenance"],
+                **({"reason": "tie"} if target is None else {}),
             }
         )
     return labels
