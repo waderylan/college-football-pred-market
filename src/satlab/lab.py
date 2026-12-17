@@ -20,6 +20,7 @@ from satlab.core import zoo
 from satlab.core.store import canonical_json
 from satlab.domains.cfb import batch, custom, research
 from satlab.domains.cfb.explorer import Explorer
+from satlab.domains.cfb.live_dashboard import LiveDashboard
 from satlab.domains.cfb.replay import Forecast
 
 STATIC = Path(__file__).parent / "static"
@@ -188,6 +189,7 @@ class Lab:
                 "Catalog and football data versions differ. Rebuild the batch."
             )
         self.explorer = Explorer(tables, base / "data", output)
+        self.live = LiveDashboard(base, output, tables)
         self.token = secrets.token_hex(24)
         self.saved = LocalZoo(output / "zoo", self.catalog["snapshot"])
         self.jobs = Jobs(
@@ -397,6 +399,7 @@ class DemoLab:
         self.output = None
         self.token = secrets.token_hex(24)
         self.recordings = Recordings(base, demo=True)
+        self.live = LiveDashboard(base, demo=True)
 
     def query(self, path, params):
         if path == "/api/meta":
@@ -415,6 +418,19 @@ class DemoLab:
 
 def serve(lab, port):
     class Handler(BaseHTTPRequestHandler):
+        timeout = 5
+
+        def _reject(self, message):
+            # Drain a small request before the HTTP/1.0 connection closes.
+            # Windows can reset a socket with unread input and discard the 403.
+            if self.command == "POST":
+                length = self.headers.get("Content-Length", "")
+                if length.isascii() and length.isdecimal() and len(length) <= 7:
+                    size = int(length)
+                    if 0 < size <= 16384:
+                        self.rfile.read(size)
+            self._json({"error": message}, 403)
+
         def _send(self, data, kind="application/json", status=200):
             self.send_response(status)
             self.send_header(
@@ -442,9 +458,7 @@ def serve(lab, port):
                 None,
                 "http://" + host,
             ):
-                return self._json(
-                    {"error": "Use the dashboard's loopback address"}, 403
-                )
+                return self._reject("Use the dashboard's loopback address")
             url = urlsplit(self.path)
             path = url.path
             params = {
@@ -460,9 +474,7 @@ def serve(lab, port):
                 ) or not secrets.compare_digest(
                     self.headers.get("X-Lab-Token", ""), lab.token
                 ):
-                    return self._json(
-                        {"error": "Refresh the dashboard and try again"}, 403
-                    )
+                    return self._reject("Refresh the dashboard and try again")
                 size = int(self.headers.get("Content-Length", "0"))
                 if (
                     self.headers.get_content_type() != "application/json"
@@ -493,6 +505,17 @@ def serve(lab, port):
                 )
             if path == "/api/recordings":
                 return self._json(lab.recordings.status())
+            if path == "/api/live/games":
+                return self._json(lab.live.games())
+            if path == "/api/live/game":
+                return self._json(
+                    lab.live.detail(
+                        params["recording"],
+                        params["game"],
+                        model_id=params.get("model"),
+                        after=int(params["after"]) if params.get("after") else None,
+                    )
+                )
             asset = path.removeprefix("/") or "index.html"
             if asset in ASSETS:
                 return self._send((STATIC / asset).read_bytes(), ASSETS[asset])
@@ -505,7 +528,12 @@ def serve(lab, port):
                 self._json({"error": "Unknown route or missing parameter"}, 404)
             except (ValueError, TypeError, OverflowError) as exc:
                 self._json({"error": str(exc)[:240]}, HTTPStatus.BAD_REQUEST)
-            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            except (
+                BrokenPipeError,
+                ConnectionResetError,
+                ConnectionAbortedError,
+                TimeoutError,
+            ):
                 pass
             except Exception:
                 self._json({"error": "Query failed. Check local data integrity."}, 500)

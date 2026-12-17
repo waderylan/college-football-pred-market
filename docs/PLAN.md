@@ -85,7 +85,7 @@ From the repository root use `python -B .agents/skills/next-milestone/scripts/mi
 
 ## Phase 2 — Forecast live games
 
-- [ ] M02 Show a selectable live matchup with frozen model forecasts
+- [x] M02 Show a selectable live matchup with frozen model forecasts
 
 **Goal** Display the field, clock and our probabilities. Identify when each estimate was produced and the evidence behind it.
 
@@ -100,7 +100,7 @@ From the repository root use `python -B .agents/skills/next-milestone/scripts/mi
 5. Add local Live games and game detail APIs with cursor-based updates. Select a game explicitly. Display **Pregame**, **Before next snap**, model version and last valid update. When disconnected, inconsistent or over 15 seconds from the last valid active response, pause forecasts and show the last estimate as history. Unknown provider lag stays visible. Changing the displayed model preserves the current play.
 6. For actual live qualification, capture an active game from pregame through final and measure usable-state coverage, corrections, receipt lag where source time is verifiable, and time from receipt to ready forecast. Report p50/p95 and denominators. An HTTP roundtrip measures request time. Keep **Live timing unverified** until active evidence supports it. Allow offline acceptance without an active game.
 
-**Verify** Provide `live inspect --recording demo01 --game demo-a --at-seq N` with N from a named demo checkpoint. Use `tests/acceptance/test_live_m02.py`.
+**Verify** Run `satlab record demo --id demo01` in a fresh home, then `satlab live inspect --demo --recording demo01 --game 81000001 --at-seq N` under locked uv. Use the `last_seq` from the recorder output for N. In the dashboard use **Games → Live**. **In progress** is the default and no matchup is selected until clicked. Unconfirmed games stay available under their own filter. Use `tests/acceptance/test_live_m02.py`.
 
 - `test_live_context_cutoff` A delayed 42–7 result affects ratings only after availability. Compare a rebuilt context with historical features at the same cutoff, including pending schedule rows.
 - `test_live_presnap_model` A 2026 fixture uses a frozen earlier model and logit ln(3) gives 0.75. Changing the upcoming play result leaves the estimate identical. Corrupted weights or a future fit cannot score.

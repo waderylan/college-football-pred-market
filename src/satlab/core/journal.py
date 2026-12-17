@@ -377,6 +377,19 @@ class Journal:
                     result["state"] = "stopping"
         return result
 
+    def packet_health(self, source: str, request_id: str, *, at: _Time) -> dict | None:
+        """Find receipt health for a specific polling request, including unchanged packets."""
+        if not self.path.exists():
+            return None
+        with self._connect() as db:
+            row = db.execute(
+                """SELECT status, received_at, ready_at FROM packets
+                   WHERE source = ? AND request_id = ? AND ready_at <= ?
+                   ORDER BY received_at DESC, rowid DESC LIMIT 1""",
+                (source, request_id, _iso(at, "packet health")),
+            ).fetchone()
+        return dict(row) if row else None
+
     def events(
         self,
         *,

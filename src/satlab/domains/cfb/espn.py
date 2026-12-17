@@ -13,7 +13,7 @@ from satlab.core.store import timestamp
 
 BASE_URL = "https://site.api.espn.com/apis/site/v2/sports/football/college-football"
 SOURCE = "espn"
-PARSER_VERSION = "espn-cfb-1"
+PARSER_VERSION = "espn-cfb-2"
 _ID = re.compile(r"[0-9]{1,32}")
 _INTEGER = re.compile(r"-?[0-9]{1,10}")
 _DIVISION_GROUP = {"80": "FBS", "81": "FCS"}
@@ -50,6 +50,7 @@ class Game:
     clock: str | None = None
     home_division: str | None = None
     away_division: str | None = None
+    neutral_site: bool | None = None
 
     @property
     def forecast_eligible(self) -> bool:
@@ -63,6 +64,9 @@ class Summary:
     complete: bool
     removed: frozenset[str]
     situation: dict
+    last_play: dict | None
+    published_at: datetime | None
+    last_play_published_at: datetime | None
 
 
 def _zone(name):
@@ -240,6 +244,11 @@ def _parse_game(event, *, fallback: Game | None = None):
     status = _object(competition.get("status") or event.get("status"), "status")
     lifecycle = _lifecycle(status)
     scores_known = lifecycle not in {"scheduled", "postponed", "cancelled"}
+    neutral_site = competition.get("neutralSite")
+    if neutral_site is not None and type(neutral_site) is not bool:
+        raise ContractError("malformed_espn", "neutral site")
+    if neutral_site is None and fallback is not None:
+        neutral_site = fallback.neutral_site
     return Game(
         game_id=game_id,
         home_id=home[0],
@@ -255,6 +264,7 @@ def _parse_game(event, *, fallback: Game | None = None):
         clock=_text(status.get("displayClock"), "clock") if scores_known else None,
         home_division=home[2] or (fallback.home_division if fallback else None),
         away_division=away[2] or (fallback.away_division if fallback else None),
+        neutral_site=neutral_site,
     )
 
 
@@ -364,7 +374,7 @@ def _optional_time(value, field):
     return None if value is None else timestamp(value, field)
 
 
-def _play_event(row, play_id, game):
+def _play_event(row, play_id, game, drive_id):
     period = _object(row.get("period", {}), "play period")
     clock = _object(row.get("clock", {}), "play clock")
     kind = _object(row.get("type", {}), "play type")
@@ -375,6 +385,8 @@ def _play_event(row, play_id, game):
     payload = {
         "play_id": play_id,
         "game_id": game.game_id,
+        "drive_id": drive_id,
+        "sequence": seq,
         "text": _text(row.get("text"), "play text"),
         "play_type": _text(kind.get("text"), "play type text"),
         "play_type_id": kind.get("id"),
@@ -387,6 +399,8 @@ def _play_event(row, play_id, game):
         "away_score": _integer(row.get("awayScore"), "play away score"),
         "yards": _integer(row.get("statYardage"), "play yards", minimum=-200),
         "scoring_play": row.get("scoringPlay"),
+        "turnover": row.get("isTurnover"),
+        "penalty": row.get("isPenalty"),
     }
     return Event(
         "play",
@@ -397,6 +411,72 @@ def _play_event(row, play_id, game):
         published_at=_optional_time(row.get("publishedAt"), "play publication"),
         upstream_seq=seq,
     )
+
+
+def _optional_id(value, field):
+    return None if value is None else _id(value, field)
+
+
+def _situation(payload, competition, current, current_play, game):
+    raw = _object(
+        payload.get("situation") or competition.get("situation") or {}, "game situation"
+    )
+    current = current or {}
+    drive_id = _optional_id(current.get("id"), "current drive ID")
+    stated_drive = _optional_id(raw.get("driveId"), "situation drive ID")
+    explicit_possession = _team_id(raw.get("possession"), game, "situation possession")
+    drive_team = _team_id(current.get("team"), game, "current drive team")
+    last = _object(raw.get("lastPlay") or {}, "situation last play")
+    last_id = _optional_id(last.get("id"), "last play ID") or current_play
+    down_distance = raw.get("downDistanceText") or raw.get("shortDownDistanceText")
+    raw_period = raw.get("period")
+    current_period = _integer(
+        raw_period.get("number") if isinstance(raw_period, dict) else raw_period,
+        "situation period",
+    )
+    current_clock = _text(raw.get("displayClock"), "situation clock")
+    current_home = _integer(raw.get("homeScore"), "situation home score")
+    current_away = _integer(raw.get("awayScore"), "situation away score")
+    conflicting = any(
+        supplied is not None and supplied != expected
+        for supplied, expected in (
+            (current_period, game.period),
+            (current_clock, game.clock),
+            (current_home, game.home_score),
+            (current_away, game.away_score),
+        )
+    )
+    possession_conflict = bool(
+        explicit_possession
+        and drive_team
+        and explicit_possession != drive_team
+        and (stated_drive is None or stated_drive == drive_id)
+    )
+    return {
+        "possession_id": explicit_possession or drive_team,
+        "down": _integer(raw.get("down"), "current down", minimum=-1),
+        "distance": _integer(raw.get("distance"), "current distance", minimum=-1),
+        "yard_line": _integer(raw.get("yardLine"), "current yard line", minimum=-1),
+        "yards_to_goal": _integer(
+            raw.get("yardsToEndzone"), "current yards to goal", minimum=-1
+        ),
+        "drive_id": stated_drive or drive_id,
+        "last_play_id": last_id,
+        "confirmed_snap_id": _optional_id(raw.get("snapId"), "situation snap ID"),
+        "drive_start": "plays" in current and not current["plays"],
+        "goal_to_go": raw.get("isGoalToGo") is True
+        or bool(
+            re.search(
+                r"(?:and|&)\s*goal\b",
+                _text(down_distance, "down and distance") or "",
+                re.IGNORECASE,
+            )
+        ),
+        "snap_type": _text(raw.get("snapType"), "current snap type"),
+        "in_review": raw.get("isReview") is True,
+        "conflicting": conflicting or possession_conflict,
+        "direct": bool(raw and explicit_possession),
+    }
 
 
 def parse_summary(payload, game: Game) -> Summary:
@@ -415,29 +495,23 @@ def parse_summary(payload, game: Game) -> Summary:
         raise ContractError("malformed_espn", "removed play IDs")
     removed = {_id(value, "removed play ID") for value in raw_removals}
     plays = {}
+    current_play = None
     for drive in available_drives:
         _team_id(drive.get("team"), normalized, "drive team")
+        drive_id = _optional_id(drive.get("id"), "drive ID")
         for row in _objects(drive.get("plays", []), "drive plays"):
             play_id = _id(row.get("id"), "play ID")
             if row.get("removed") is True:
                 removed.add(play_id)
             else:
                 # The current drive can repeat a completed drive with revised content.
-                plays[play_id] = _play_event(row, play_id, normalized)
-    situation = _object(
-        payload.get("situation") or competition.get("situation") or {}, "game situation"
-    )
-    possession = situation.get("possession")
-    if possession is None and current:
-        possession = current.get("team")
-    state = {
-        "possession_id": _team_id(possession, normalized, "possession team"),
-        "down": _integer(situation.get("down"), "current down", minimum=-1),
-        "distance": _integer(situation.get("distance"), "current distance", minimum=-1),
-        "yard_line": _integer(
-            situation.get("yardLine"), "current yard line", minimum=-1
-        ),
-    }
+                plays[play_id] = _play_event(row, play_id, normalized, drive_id)
+                if drive is current:
+                    current_play = play_id
+    for removed_id in removed:
+        plays.pop(removed_id, None)
+    state = _situation(payload, competition, current, current_play, normalized)
+    last = plays.get(state["last_play_id"])
     # ESPN windows with no explicit completeness evidence cannot remove a play by omission.
     complete = (
         drives.get("complete") is True
@@ -446,10 +520,13 @@ def parse_summary(payload, game: Game) -> Summary:
     )
     return Summary(
         normalized,
-        tuple(event for play_id, event in plays.items() if play_id not in removed),
+        tuple(plays.values()),
         complete,
         frozenset(removed),
         state,
+        last.payload if last else None,
+        _optional_time(payload.get("publishedAt"), "summary publication"),
+        last.published_at if last else None,
     )
 
 
@@ -461,8 +538,11 @@ def summary_events(
     state = Event(
         "game_state",
         game.game_id,
-        _game_payload(game) | {"situation": summary.situation},
+        _game_payload(game)
+        | {"situation": summary.situation, "last_play": summary.last_play},
         game_id=game.game_id,
+        published_at=summary.published_at,
+        known_at=summary.last_play_published_at,
     )
     events = [state, *summary.plays]
     present = {play.payload["play_id"] for play in summary.plays}

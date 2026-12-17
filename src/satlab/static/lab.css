@@ -96,6 +96,26 @@ mark { background:#e3ecff; color:#1646a1; font-weight:600; padding:3px 6px }
 .play-context,.play-consequence,.play-win-change { font-size:13px; color:#47556a }
 .play-consequence { font-weight:600; color:#273448 }
 .play-win-change b { white-space:nowrap; color:#184790 }
+#gameModes { margin:12px 0; gap:5px }
+#gameModes button { padding:7px 14px; border:1px solid #d8dfe7; border-radius:7px }
+#gameModes [aria-pressed="true"] { color:white; background:#202c3c; border-color:#202c3c }
+#liveMode .replayGrid { gap:16px 24px }
+#liveTiming { color:#47556a; font-size:13px; margin:0 0 8px }
+#liveStatus:empty { display:none }
+#liveMatchups button { display:flex; flex-wrap:wrap; width:100%; gap:4px 16px; justify-content:space-between; text-align:left; padding:12px 4px; border-bottom:1px solid #e5e9ee; overflow-wrap:anywhere }
+#liveMatchups button span { color:#47556a; font-size:13px }
+#liveOdds { padding:12px 14px 0; margin-bottom:12px; border:1px solid #e4e9f0; border-radius:10px; background:#f6f8fb; overflow-wrap:anywhere }
+#liveOdds small,#liveFreshness { color:#47556a; font-size:12px }
+#liveView { padding:8px 0 }
+#followLive[aria-disabled="true"] { color:#47556a }
+#liveField .play-context { margin:8px 0 }
+#livePlaySummary { display:grid; gap:4px; padding:12px 0 }
+#liveDescription p { white-space:pre-wrap; overflow-wrap:anywhere }
+#livePlayList { max-height:265px; overflow:auto; border:1px solid #e4e9f0; border-radius:8px }
+#livePlayList:empty { display:none }
+#livePlayList button { display:grid; gap:4px; width:100%; padding:9px 12px; text-align:left; border-bottom:1px solid #e4e9f0; overflow-wrap:anywhere }
+#livePlayList button[aria-current] { background:#edf4ff; box-shadow:inset 4px 0 #205dd7 }
+#livePlayList button:focus-visible { outline-offset:-3px }
 .modelCard { border-left:4px solid #205dd7; background:#f4f8ff; padding:15px 18px }
 .modelCard strong { font-size:17px }
 .modelCard p { margin:4px 0 }

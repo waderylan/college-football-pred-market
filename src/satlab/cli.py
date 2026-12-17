@@ -179,6 +179,14 @@ def main() -> int:
     record_demo = recording_actions.add_parser("demo")
     record_demo.add_argument("--scenario", choices=["saturday"], default="saturday")
     record_demo.add_argument("--id", default="demo01")
+    live = commands.add_parser("live")
+    live_actions = live.add_subparsers(dest="live_action", required=True)
+    inspect = live_actions.add_parser("inspect")
+    inspect.add_argument("--recording", required=True)
+    inspect.add_argument("--game", required=True)
+    inspect.add_argument("--at-seq", type=int, required=True)
+    inspect.add_argument("--demo", action="store_true")
+    inspect.add_argument("--output", default=Path(".local/batch1"), type=Path)
     football = commands.add_parser("cfb")
     football_actions = football.add_subparsers(dest="action", required=True)
     football_import = football_actions.add_parser("import")
@@ -225,6 +233,16 @@ def main() -> int:
                     if args.record_action == "stop"
                     else journal.status()
                 )
+        elif args.command == "live":
+            from satlab.domains.cfb.live_dashboard import LiveDashboard
+            from satlab.domains.cfb.research import verified_tables
+
+            tables = None if args.demo else verified_tables(home)
+            result = LiveDashboard(home, args.output, tables, demo=args.demo).detail(
+                args.recording,
+                args.game,
+                cursor=args.at_seq,
+            )
         elif args.command == "features":
             from satlab.catalog import materialize_task_features
 

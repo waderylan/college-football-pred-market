@@ -178,30 +178,15 @@
     empirical:["Field position rates","Count past outcomes from similar starting positions."],
     carry:["Recent leaders","Use recent first-half passing leaders to estimate who leads next."]
   };
-  function playByPlay(game,data) {
-    const {plays,forecast} = data;
-    const player = $("#player");
-    if (!plays?.length) {
-      player.innerHTML = "<p>No play-by-play records for this game.</p>" +
-        (forecast?.rows?.length ? table(["Target","Prediction","Actual"],forecast.rows.map(r=>
-          [esc(r.label),esc(r.prediction),esc(r.actual)])) : "");
-      return;
-    }
-    const teams = ["home","away"].map((side,i)=>{
+  function gameTeams(game,data=game) {
+    return ["home","away"].map((side,i)=>{
       const hex = data[side+"_color"];
-      return {id:game[side+"_id"],name:game[side],abbr:data[side+"_abbr"] || game[side].slice(0,4).toUpperCase(),
+      return {id:game[side+"_id"],name:(game[side] ?? game[side+"_name"]),abbr:data[side+"_abbr"] || (game[side] ?? game[side+"_name"]).slice(0,4).toUpperCase(),
         color:/^#[a-f0-9]{6}$/i.test(hex)?hex:(i?"#aa4024":"#2053a0")};
     });
-    const quarter = n => !Number.isInteger(n) ? "—" : n>4 ? "OT"+(n-4) : "Q"+n;
-    const distinct = key => [...new Set(plays.map(p=>p[key]).filter(v=>v!=null))];
-    const nextPlay = new Map(plays.map((p,i)=>[p,plays[i+1]]));
-    const drives = distinct("drive_id");
-    const driveName = id => {
-      if (!id) return "All drives";
-      const p = plays.find(p=>p.drive_id===id);
-      const team = teams.find(t=>t.id===p.team_id);
-      return "#"+(drives.indexOf(id)+1)+" · "+quarter(p.period)+" "+(team?.abbr||"");
-    };
+  }
+  const quarter = n => !Number.isInteger(n) ? "—" : n>4 ? "OT"+(n-4) : "Q"+n;
+  function playPresentation(teams) {
     const teamFor = id => id==null ? undefined : teams.find(t=>String(t.id)===String(id));
     const direction = team => team ? (team===teams[0] ? 1 : -1) : 0;
     const down = p => p.down>0 ? (["","1st","2nd","3rd","4th"][p.down]||p.down)+" & "+(p.distance??"unknown") : "Down unknown";
@@ -223,23 +208,7 @@
       return [offense,Number.isFinite(penalty.yards) ? `${fmt(penalty.yards)} yd` : "",
         Number.isFinite(penalty.spot) ? `ball at ${spot(penalty.spot)}` : ""].filter(Boolean).join(" · ");
     }
-    function winChange(play,selected) {
-      const team = teamFor(play.summary.before.team_id);
-      const next = nextPlay.get(play);
-      const label = team ? `${team.abbr} win chance` : "Offensive win chance";
-      const reason = !team ? "Snap possession unknown" : !Number.isFinite(play.home_win) ? "No before-play estimate" :
-        !next ? "Last recorded play" : next.number!==play.number+1 ? "Gap in play records" :
-        !Number.isFinite(next.home_win) ? "No estimate for the next recorded play" : "";
-      if (reason) return selected ? `<span class="play-win-change">${esc(label)} unavailable · ${reason}</span>` : "";
-      const percent = home => 100 * (team===teams[0] ? home : 1-home);
-      const before = percent(play.home_win);
-      const after = percent(next.home_win);
-      const delta = Math.round((after-before)*10)/10;
-      const change = `${delta>0 ? "+" : delta<0 ? "−" : ""}${Math.abs(delta).toFixed(1)} pp`;
-      const values = `${before.toFixed(1)}% → ${after.toFixed(1)}%`;
-      return `<span class="play-win-change">${esc(label)} · ${selected ? "Before play → Next snap · " : ""}${values} · <b>${change}</b></span>`;
-    }
-    function playSummary(play,selected=false) {
+    function playSummary(play) {
       const p = play.summary;
       const team = teamFor(p.before.team_id);
       const nextTeam = teamFor(p.after.team_id);
@@ -261,8 +230,46 @@
           ${!change && result ? ` · <strong class="${resultClass}"${p.no_play ? ' data-no-play' : ''}>${esc(result)}</strong>` : ""}${credit ? ` ${credit}` : ""}</span>
         ${change ? `<strong class="play-change">${esc(team.abbr)} → ${esc(nextTeam.abbr)}${result ? ` · ${esc(result)}` : ""}</strong>` : ""}
         <span class="play-context">${esc(context)}</span>
-        ${consequence ? `<span class="play-consequence">${esc(consequence)}</span>` : ""}
-        ${winChange(play,selected)}`;
+        ${consequence ? `<span class="play-consequence">${esc(consequence)}</span>` : ""}`;
+    }
+    return {teamFor,direction,down,spot,signed,possession,playSummary};
+  }
+
+  function playByPlay(game,data) {
+    const {plays,forecast} = data;
+    const player = $("#player");
+    if (!plays?.length) {
+      player.innerHTML = "<p>No play-by-play records for this game.</p>" +
+        (forecast?.rows?.length ? table(["Target","Prediction","Actual"],forecast.rows.map(r=>
+          [esc(r.label),esc(r.prediction),esc(r.actual)])) : "");
+      return;
+    }
+    const teams = gameTeams(game,data);
+    const distinct = key => [...new Set(plays.map(p=>p[key]).filter(v=>v!=null))];
+    const nextPlay = new Map(plays.map((p,i)=>[p,plays[i+1]]));
+    const drives = distinct("drive_id");
+    const driveName = id => {
+      if (!id) return "All drives";
+      const p = plays.find(p=>p.drive_id===id);
+      const team = teams.find(t=>t.id===p.team_id);
+      return "#"+(drives.indexOf(id)+1)+" · "+quarter(p.period)+" "+(team?.abbr||"");
+    };
+    const {teamFor,direction,signed,playSummary} = playPresentation(teams);
+    function winChange(play,selected) {
+      const team = teamFor(play.summary.before.team_id);
+      const next = nextPlay.get(play);
+      const label = team ? `${team.abbr} win chance` : "Offensive win chance";
+      const reason = !team ? "Snap possession unknown" : !Number.isFinite(play.home_win) ? "No before-play estimate" :
+        !next ? "Last recorded play" : next.number!==play.number+1 ? "Gap in play records" :
+        !Number.isFinite(next.home_win) ? "No estimate for the next recorded play" : "";
+      if (reason) return selected ? `<span class="play-win-change">${esc(label)} unavailable · ${reason}</span>` : "";
+      const percent = home => 100 * (team===teams[0] ? home : 1-home);
+      const before = percent(play.home_win);
+      const after = percent(next.home_win);
+      const delta = Math.round((after-before)*10)/10;
+      const change = `${delta>0 ? "+" : delta<0 ? "−" : ""}${Math.abs(delta).toFixed(1)} pp`;
+      const values = `${before.toFixed(1)}% → ${after.toFixed(1)}%`;
+      return `<span class="play-win-change">${esc(label)} · ${selected ? "Before play → Next snap · " : ""}${values} · <b>${change}</b></span>`;
     }
     const options = [...(data.pregame || [])];
     const params = comparison?.params;
@@ -424,7 +431,7 @@
         <div><small>${quarter(p.period)}</small><b>${esc(p.clock)}</b></div>${score(teams[1],summary.before.away_score)}</div>`;
       $("#fieldView").innerHTML = `${field(summary,teams,dir)}
         <div class="row fieldKey"><span>Scrimmage</span><span>First down</span><span>Ball at end or last known spot</span></div>`;
-      $("#selectedPlay").innerHTML = playSummary(p,true) + (!summary.no_play && summary.scoring ?
+      $("#selectedPlay").innerHTML = playSummary(p) + winChange(p,true) + (!summary.no_play && summary.scoring ?
         `<b>After play · ${esc(teams[0].abbr)} ${fmt(summary.after.home_score)} – ${esc(teams[1].abbr)} ${fmt(summary.after.away_score)}</b>` : "");
       $("#fullDescription p").textContent = p.text || "Description unavailable.";
       const epa = $("#playEpa");
@@ -458,7 +465,7 @@
         (!team || String(p.summary.before.team_id)===team) &&
         (!kind || (kind==="Scores"?p.summary.scoring:kind==="Turnovers"?p.summary.turnover:kind==="10+ yards"?p.summary.gain>=10:p.summary.action===kind)));
       $("#feed").innerHTML = filtered.map((p,i)=>
-        `<button data-play="${i}">${playSummary(p)}</button>`).join("");
+        `<button data-play="${i}">${playSummary(p)}${winChange(p,false)}</button>`).join("");
       const match = initial ? filtered.findIndex(p=>Number.isFinite(p.home_win)) : filtered.indexOf(current);
       draw(Math.max(0,match));
     }
@@ -490,15 +497,286 @@
     location.hash = "games";
   });
 
+  function liveGames(root) {
+    const el = id => root.querySelector("#"+id);
+    root.innerHTML = `<section>
+      <div class="row"><h2>Live games</h2><button id="liveChangeGame" class="right" hidden>Change game</button></div>
+      <p id="liveTiming">Live timing unverified</p>
+      <p id="liveStatus" role="status"></p>
+      <div id="livePicker"><label>Game status
+        <select id="liveGameFilter"><option value="active">In progress</option><option value="scheduled">Scheduled</option>
+          <option value="final">Final</option><option value="unconfirmed">Unconfirmed</option><option value="">All games</option></select>
+      </label><button id="liveOpenFeed" class="right" hidden>Open Feed status</button><div id="liveMatchups"></div></div>
+      <div id="liveMatch" hidden>
+        <h3 id="liveTitle"></h3>
+        <div class="replayGrid">
+          <div><div class="row"><b id="liveView">Current situation</b><button class="right" id="followLive" aria-disabled="true">Follow live</button></div>
+            <div id="liveField"></div><div id="livePlaySummary" hidden></div>
+            <details id="liveDescription" hidden><summary>Full play description</summary><p></p></details>
+          </div>
+          <div><div id="liveOdds"><h2>Current game win chances</h2>
+            <label>Change model<select id="liveModel"></select></label>
+            <div id="livePregame"></div><div id="liveNextSnap"></div>
+            <div id="liveFreshness"></div>
+            <details id="liveEvidence"><summary>Forecast evidence</summary><div></div></details>
+          </div><h3>Completed plays</h3><div id="livePlayList" aria-label="Completed plays"></div></div>
+        </div>
+      </div>
+    </section>`;
+    let game, detail, cursor = 0, model = "", selected = null, active = false, generation = 0, timer;
+    let matchups = [], listMarkup, modelMarkup, fieldMarkup;
+    const history = new Map();
+    const sec = value => Number.isFinite(value) ? `${fmt(Math.max(0,Math.floor(value)))} s` : "unknown";
+    const age = time => (Date.now()-Date.parse(time))/1000;
+    const stamp = time => time ? kickoff(time) : "unknown";
+    const gameStatus = value => !value ? "Game status unknown" : value==="active" ? "In progress" :
+      readable(value[0].toUpperCase()+value.slice(1));
+    const reasonText = reason => ({
+      stale_response:"Last valid update is over 15 seconds old",
+      disconnected:"Feed disconnected",
+      inconsistent:"Game state is inconsistent",
+      conflicting_situation:"Game state and situation disagree",
+      no_model:"No compatible pinned model",
+      pregame:"Waiting for the game to start",
+      overtime:"Overtime",
+      final:"Game final"
+    })[reason] || (reason ? readable(reason) : "Estimate unavailable");
+    const score = (team,value) => `<div style="border-color:${team.color}"><span>${esc(team.name)}</span><b>${fmt(value)}</b></div>`;
+    const playID = play => String(play.play_id ?? play.number);
+    function drawField() {
+      if (!detail) return;
+      const teams = gameTeams(detail.game);
+      const {teamFor,direction,down,spot,possession,playSummary} = playPresentation(teams);
+      const play = detail.plays.find(p=>playID(p)===selected);
+      const state = detail.state;
+      el("followLive").setAttribute("aria-disabled",String(selected===null));
+      el("liveView").textContent = play ? "Completed play" : "Current situation";
+      el("liveDescription").hidden = el("livePlaySummary").hidden = !play;
+      if (play) {
+        el("livePlaySummary").innerHTML = playSummary(play);
+        el("liveDescription").querySelector("p").textContent = play.text || "Description unavailable.";
+      }
+      const current = state ? {before:{spot:state.spot},after:{},down:state.down,distance:state.distance} : null;
+      const board = play?.summary.before || state;
+      if (!board) {
+        el("liveField").textContent = "Waiting for a game update.";
+        fieldMarkup = undefined;
+        return;
+      }
+      const team = teamFor(play ? play.summary.before.team_id : state.possession_id);
+      const markup = `<div class="scoreboard">${score(teams[0],board.home_score)}
+        <div><small>${quarter(play?.period ?? state?.period)}</small><b>${esc(play?.clock ?? state?.clock)}</b></div>
+        ${score(teams[1],board.away_score)}</div>
+        ${field(play?.summary || current,teams,direction(team))}
+        ${play ? "" : `<p class="play-context">${esc(possession(team))} · ${esc(down(state))} · Ball at ${esc(spot(state.spot))}</p>`}`;
+      if (fieldMarkup!==markup) {
+        fieldMarkup = markup;
+        el("liveField").innerHTML = markup;
+      }
+      for (const button of el("livePlayList").children) {
+        if (button.dataset.livePlay===selected) button.setAttribute("aria-current","step");
+        else button.removeAttribute("aria-current");
+      }
+    }
+    function forecastMarkup(title,forecast,teams) {
+      const value = forecast?.probability;
+      return `<div class="chance"><b>${title}</b>
+        ${Number.isFinite(value) ? `<div class="percent"><span>${esc(teams[0].abbr)} <strong>${(value*100).toFixed(1)}%</strong></span>
+        <span><strong>${((1-value)*100).toFixed(1)}%</strong> ${esc(teams[1].abbr)}</span></div>` :
+        `<p>${esc(reasonText(forecast?.reason))}</p>`}
+        <small>Model ${esc(forecast?.model_id ?? "unknown")} · Produced ${stamp(forecast?.produced_at)}</small>
+        ${forecast?.retrospective ? "<p>Calculated retrospectively</p>" : ""}</div>`;
+    }
+    function drawOdds(disconnected=false) {
+      if (!detail) return;
+      const {pregame,in_game: nextSnap,state} = detail;
+      const teams = gameTeams(detail.game);
+      const ready = disconnected ? {reason:"disconnected",model_id:nextSnap?.model_id} : nextSnap;
+      const key = nextSnap?.model_id || "";
+      if (Number.isFinite(ready?.probability)) history.set(key,ready);
+      const previous = nextSnap?.last_valid || history.get(key);
+      el("livePregame").innerHTML = forecastMarkup("Pregame",pregame,teams);
+      const paused = !Number.isFinite(ready?.probability) && (state?.lifecycle==="active" || disconnected);
+      el("liveNextSnap").innerHTML = forecastMarkup(paused ? "Before next snap · paused" : "Before next snap",ready,teams) +
+        (!Number.isFinite(ready?.probability) && Number.isFinite(previous?.probability) ?
+          forecastMarkup("Last valid estimate · history",previous,teams) : "");
+      el("liveFreshness").innerHTML = `<p>Last valid update ${stamp(state?.updated_at)} · age ${sec(state?.age_seconds ?? age(state?.updated_at))}<br>
+        Provider lag ${sec(state?.provider_lag_seconds)}</p>`;
+      const evidence = ready?.decision_seq!=null ? ready : previous;
+      el("liveEvidence").hidden = evidence?.decision_seq==null;
+      el("liveEvidence").querySelector("div").innerHTML = evidence ? stats([
+        ["Decision cursor",evidence.decision_seq],["Snap ID",evidence.snap_id],
+        ["Observation provenance",evidence.provenance],["Feature hash",evidence.feature_hash],
+        ["Model digest",evidence.model_digest]
+      ].filter(([,value])=>value!=null)) : "";
+    }
+    function drawDetail(updatePlays) {
+      const teams = gameTeams(detail.game);
+      const {playSummary} = playPresentation(teams);
+      const choices = detail.models || [];
+      const names = {pregame:"Pregame",presnap:"Before next snap"};
+      const options = choices.map(m=>`<option value="${esc(m.id)}">${esc(m.name)}${names[m.horizon] ? " · "+names[m.horizon] : ""}</option>`).join("");
+      const chooser = el("liveModel");
+      if (options!==modelMarkup) {
+        modelMarkup = options;
+        chooser.innerHTML = options;
+        chooser.value = model || detail.in_game?.model_id || choices[0]?.id || "";
+        chooser.disabled = choices.length<2;
+      }
+      const rows = updatePlays ? detail.plays.map(p=>`<button data-live-play="${esc(playID(p))}">${playSummary(p)}</button>`).join("") : listMarkup;
+      if (updatePlays && rows!==listMarkup) {
+        listMarkup = rows;
+        const list = el("livePlayList");
+        const focused = list.contains(document.activeElement) ? document.activeElement.dataset.livePlay : null;
+        const scroll = list.scrollTop;
+        list.innerHTML = rows;
+        list.scrollTop = selected===null ? list.scrollHeight : scroll;
+        [...list.children].find(button=>button.dataset.livePlay===focused)?.focus({preventScroll:true});
+      }
+      drawField();
+      drawOdds();
+    }
+    const matchID = game => JSON.stringify([game.recording_id,game.game_id]);
+    function drawMatchups() {
+      const filter = el("liveGameFilter").value;
+      const shown = matchups.filter(g=>!filter || g.lifecycle===filter || (filter==="active" && g.lifecycle==="halftime"));
+      const markup = shown.map(g=>`<button data-live-game="${esc(matchID(g))}">
+        <b>${esc(g.away_name)} at ${esc(g.home_name)}</b>
+        <span>${esc(gameStatus(g.lifecycle))}${g.last_known_lifecycle ? " · Last seen "+esc(gameStatus(g.last_known_lifecycle).toLowerCase()) : ""}
+          · ${fmt(g.away_score)}–${fmt(g.home_score)} · ${quarter(g.period)} ${esc(g.clock)}</span>
+        <small>Update age <span data-update-age="${esc(g.updated_at ?? "")}"></span></small></button>`).join("");
+      const list = el("liveMatchups");
+      if (markup!==listMarkup) {
+        listMarkup = markup;
+        const focused = list.contains(document.activeElement) ? document.activeElement.dataset.liveGame : null;
+        list.innerHTML = markup;
+        [...list.children].find(button=>button.dataset.liveGame===focused)?.focus({preventScroll:true});
+      }
+      list.querySelectorAll("[data-update-age]").forEach((update,i)=>{
+        update.textContent = sec(shown[i].age_seconds ?? age(update.dataset.updateAge));
+      });
+      el("liveOpenFeed").hidden = !!shown.length;
+      const status = shown.length ? "" : matchups.length ?
+        (filter==="active" ? "No confirmed games in progress. Check other statuses for recorded games." : "No recorded games with this status.") :
+        "No recorded games. Open Feed status to start a recording.";
+      if (el("liveStatus").textContent!==status) el("liveStatus").textContent = status;
+    }
+    async function poll(ticket) {
+      if (!active || ticket!==generation || !root.isConnected) return;
+      if (root.closest("#games").hidden) {
+        timer = setTimeout(()=>poll(ticket),2000);
+        return;
+      }
+      try {
+        const response = game ? await api("live/game",{recording:game.recording_id,game:game.game_id,after:cursor,model}) :
+          await api("live/games");
+        if (!active || ticket!==generation || !root.isConnected) return;
+        el("liveTiming").hidden = response.timing_verified===true;
+        if (game) {
+          if (response.game) {
+            const updatePlays = !detail || response.changed!==false;
+            detail = response;
+            cursor = response.cursor;
+            drawDetail(updatePlays);
+          }
+          const status = response.state?.lifecycle ? gameStatus(response.state.lifecycle) : "Waiting for a game update.";
+          if (el("liveStatus").textContent!==status) el("liveStatus").textContent = status;
+        } else {
+          matchups = response.games;
+          drawMatchups();
+        }
+      } catch (error) {
+        if (!active || ticket!==generation || !root.isConnected) return;
+        el("liveStatus").textContent = "Feed disconnected · "+error.message;
+        drawOdds(true);
+      }
+      if (active && ticket===generation) timer = setTimeout(()=>poll(ticket),2000);
+    }
+    function refresh() {
+      clearTimeout(timer);
+      if (active) poll(++generation);
+    }
+    el("liveMatchups").onclick = event=>{
+      const button = event.target.closest("[data-live-game]");
+      if (!button) return;
+      game = matchups.find(match=>matchID(match)===button.dataset.liveGame);
+      detail = null;
+      cursor = 0;
+      model = "";
+      selected = null;
+      listMarkup = modelMarkup = fieldMarkup = undefined;
+      history.clear();
+      for (const id of ["livePlayList","liveNextSnap","livePregame","liveFreshness","liveModel"]) el(id).innerHTML = "";
+      el("livePlaySummary").hidden = el("liveDescription").hidden = true;
+      el("liveEvidence").hidden = true;
+      el("liveEvidence").open = false;
+      el("liveDescription").open = false;
+      el("livePicker").hidden = true;
+      el("liveMatch").hidden = el("liveChangeGame").hidden = false;
+      el("liveTitle").textContent = game.away_name+" at "+game.home_name;
+      el("liveField").textContent = "Waiting for a game update.";
+      el("liveChangeGame").focus();
+      refresh();
+    };
+    el("liveChangeGame").onclick = ()=>{
+      game = detail = null;
+      el("liveMatch").hidden = el("liveChangeGame").hidden = true;
+      el("livePicker").hidden = false;
+      el("liveMatchups").querySelector("button")?.focus();
+      refresh();
+    };
+    el("liveGameFilter").onchange = drawMatchups;
+    el("liveOpenFeed").onclick = ()=>$("#feedStatus").click();
+    el("liveModel").onchange = event=>{
+      model = event.target.value;
+      cursor = 0;
+      refresh();
+    };
+    el("livePlayList").onclick = event=>{
+      const button = event.target.closest("[data-live-play]");
+      if (!button) return;
+      selected = button.dataset.livePlay;
+      drawField();
+    };
+    el("followLive").onclick = ()=>{
+      selected = null;
+      drawField();
+    };
+    return visible=>{
+      active = visible;
+      generation++;
+      refresh();
+    };
+  }
+
   function games() {
+    const root = $("#games");
+    root.innerHTML = `<nav class="row" id="gameModes" aria-label="Game mode">
+      <button id="liveGames" aria-pressed="false">Live</button><button id="replayGames" aria-pressed="true">Replay</button></nav>
+      <div id="liveMode" hidden></div><div id="replayMode"></div>`;
+    let showLive;
+    function mode(live) {
+      $("#liveMode").hidden = !live;
+      $("#replayMode").hidden = live;
+      $("#liveGames").setAttribute("aria-pressed",String(live));
+      $("#replayGames").setAttribute("aria-pressed",String(!live));
+      if (live) showLive ??= liveGames($("#liveMode"));
+      showLive?.(live);
+    }
+    $("#liveGames").onclick = ()=>mode(true);
+    $("#replayGames").onclick = ()=>mode(false);
+    replayGames();
+  }
+
+  function replayGames() {
     if (meta.demo) {
-      $("#games").innerHTML = heading("Recording demo") +
+      $("#replayMode").innerHTML = heading("Recording demo") +
         '<section><p>The demo uses invented game packets. Open <strong>Feed status</strong> to start recording.</p></section>';
       return;
     }
     const years = meta.seasons.slice().sort((a,b)=>b-a);
     const season = comparison?.season ?? (years.includes(2025)?2025:years[0]);
-    $("#games").innerHTML = '<div id="comparison"></div>' +
+    $("#replayMode").innerHTML = '<div id="comparison"></div>' +
       `<div id="welcome">
       <div class="welcomeBanner">
         <svg viewBox="0 0 420 240" aria-hidden="true">

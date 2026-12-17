@@ -96,6 +96,15 @@ def play_packet(game, *, text="Rush for 6 yards", complete=True, omit=False):
             "season": game["season"],
             "competitions": [competition],
         },
+        "situation": {
+            "possession": offense,
+            "down": 2,
+            "distance": 4,
+            "yardsToEndzone": 69,
+            "yardLine": 31,
+            "driveId": "1",
+            "lastPlay": {"id": PLAY},
+        },
         "drives": {
             "complete": complete,
             "previous": [],
@@ -112,7 +121,7 @@ def demo(home, key, *, hold=False, wait=None):
     key = recording_id(key)
     clock = iter(ANCHOR + timedelta(seconds=i) for i in range(300))
     recorder = Recorder(home, key, Settings(retain_espn=True), now=lambda: next(clock))
-    manifest = {"scenario": SCENARIO, "date": SLATE.isoformat(), "version": 2}
+    manifest = {"scenario": SCENARIO, "date": SLATE.isoformat(), "version": 3}
     existing = recorder.journal.status()
     if existing["state"] == "stopped":
         with recorder.journal.writer(manifest):
