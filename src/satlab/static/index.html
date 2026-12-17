@@ -10,6 +10,7 @@
 <script defer src="metadata.js"></script>
 <script defer src="dashboard.js"></script>
 <script defer src="lab.js"></script>
+<script defer src="recording.js"></script>
 </head>
 <body>
 <header><div class="wrap row">
@@ -20,6 +21,7 @@
 </div>
 <button id="notes" class="right">Catalog notes ↗</button>
 <button class="primary" id="savedModels">Saved models</button>
+<button id="feedStatus" aria-haspopup="dialog">Feed status</button>
 </div></header>
 <main class="wrap">
 <div id="models" hidden>
@@ -38,5 +40,13 @@
 <div id="train" hidden></div>
 </main>
 <dialog id="catalogDialog"><form method="dialog"><button class="right">Close</button></form><article></article></dialog>
+<dialog id="recordingDialog" aria-labelledby="recordingTitle">
+<form method="dialog"><button class="right">Close</button></form>
+<h2 id="recordingTitle">Feed status</h2>
+<p id="recordingMessage" role="status"></p>
+<div class="row"><button class="primary" id="startRecording">Start recording</button>
+<button id="stopRecording">Stop recording</button></div>
+<div id="recordingRows"></div>
+</dialog>
 </body>
 </html>

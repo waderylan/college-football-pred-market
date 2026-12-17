@@ -58,7 +58,7 @@ From the repository root use `python -B .agents/skills/next-milestone/scripts/mi
 
 ## Phase 1 — Record games and books
 
-- [ ] M01 Record one slate and recover a stopped recorder
+- [x] M01 Record one slate and recover a stopped recorder
 
 **Goal** Start collection once, discover eligible games and matched markets, and see gaps without opening a game.
 
@@ -80,6 +80,8 @@ From the repository root use `python -B .agents/skills/next-milestone/scripts/mi
 - `test_live_record_recovery` Save a play, its duplicate and a correction. Replay old and new values. A partial window preserves the play. Kill a write between event and cursor operations and recover without duplicated rows.
 - `test_live_record_books` Derive 0.58 ask for three from a complementary 0.42 bid. Delete an absolute-size level at zero. Drop actionable quotes after a gap, then restore after a valid full snapshot.
 - `test_live_record_dashboard` A timeout or 429 leaves a visible reason and valid scores from the other feed. Start and stop from two tabs and verify counters after restart. Reject cross-origin commands. Assert no external calls in offline mode.
+
+**Local operation** Use `uv run --locked satlab record demo --scenario saturday --id demo01` to record 13 invented games, one matched book and a simulated provider rate limit. Use `uv run --locked python -m satlab.lab --demo --base PATH --port 0` for the Feed status controls. For collection, start from [the example config](../configs/recording.example.yaml). The recorder scans ESPN's slate and verifies market candidates supplied with a provider ID crosswalk and rule evidence. Configure permission for the source before capture. Pass that config to the CLI or start the archived dashboard with `--record-config PATH`. The recorded venue snapshots and fixture delay cannot establish live timing.
 
 ## Phase 2 — Forecast live games
 

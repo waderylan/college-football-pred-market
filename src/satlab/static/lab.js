@@ -491,6 +491,11 @@
   });
 
   function games() {
+    if (meta.demo) {
+      $("#games").innerHTML = heading("Recording demo") +
+        '<section><p>The demo uses invented game packets. Open <strong>Feed status</strong> to start recording.</p></section>';
+      return;
+    }
     const years = meta.seasons.slice().sort((a,b)=>b-a);
     const season = comparison?.season ?? (years.includes(2025)?2025:years[0]);
     $("#games").innerHTML = '<div id="comparison"></div>' +

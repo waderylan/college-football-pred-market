@@ -168,6 +168,17 @@ def main() -> int:
         default=42,
         help="Seed for demand inputs and regulation draws; model fits use the committed configuration seeds",
     )
+    recording = commands.add_parser("record")
+    recording_actions = recording.add_subparsers(dest="record_action", required=True)
+    record_start = recording_actions.add_parser("start")
+    record_start.add_argument("--config", type=Path, required=True)
+    record_start.add_argument("--date", required=True)
+    record_start.add_argument("--id")
+    for name in ("status", "stop"):
+        recording_actions.add_parser(name).add_argument("--id", required=True)
+    record_demo = recording_actions.add_parser("demo")
+    record_demo.add_argument("--scenario", choices=["saturday"], default="saturday")
+    record_demo.add_argument("--id", default="demo01")
     football = commands.add_parser("cfb")
     football_actions = football.add_subparsers(dest="action", required=True)
     football_import = football_actions.add_parser("import")
@@ -189,6 +200,31 @@ def main() -> int:
         home = Path(os.environ.get("SATLAB_HOME", ".local"))
         if args.command == "baseline":
             result = baseline(args.path, utc(args.cutoff, "cutoff"))
+        elif args.command == "record":
+            from datetime import date
+
+            from satlab.core.journal import Journal
+            from satlab.core.recording import Recorder, Settings, recording_id
+            from satlab.domains.cfb.recording_demo import demo as capture_demo
+
+            if args.record_action == "start":
+                try:
+                    slate = date.fromisoformat(args.date)
+                except ValueError as exc:
+                    raise ContractError("invalid_recording_date", "date") from exc
+                settings = Settings.load(args.config)
+                result = Recorder(home, args.id or slate.isoformat(), settings).run(
+                    slate
+                )
+            elif args.record_action == "demo":
+                result = capture_demo(home, args.id)
+            else:
+                journal = Journal(home, recording_id(args.id))
+                result = (
+                    journal.request_stop()
+                    if args.record_action == "stop"
+                    else journal.status()
+                )
         elif args.command == "features":
             from satlab.catalog import materialize_task_features
 

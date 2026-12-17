@@ -5,13 +5,15 @@ import json
 import re
 import secrets
 import shutil
+import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Lock
+from threading import Lock, Thread
 from urllib.parse import parse_qs, urlsplit
 
 from satlab.core import zoo
@@ -28,6 +30,7 @@ ASSETS = {
     "lab.js": "text/javascript",
     "lab.css": "text/css",
     "metadata.js": "text/javascript",
+    "recording.js": "text/javascript",
 }
 
 
@@ -174,8 +177,9 @@ class LocalZoo:
 
 
 class Lab:
-    def __init__(self, base, output):
+    def __init__(self, base, output, record_config=None):
         self.output = output
+        self.recordings = Recordings(base, config=record_config)
         self.catalog = zoo.verify(output / "zoo")
         batch.verify_inputs(output, self.catalog)
         tables = research.verified_tables(base)
@@ -279,6 +283,136 @@ class Lab:
         raise KeyError(path)
 
 
+class Recordings:
+    def __init__(self, base, *, config=None, demo=False):
+        self.base = Path(base)
+        self.config = config
+        self.demo = demo
+        self.lock = Lock()
+        self.worker = None
+        self.failure = None
+
+    def start(self):
+        from satlab.core.contracts import ContractError
+        from satlab.core.recording import Settings, listings, offline
+
+        with self.lock:
+            if self.worker is not None or any(
+                s["running"] for s in listings(self.base)
+            ):
+                raise ValueError("A recorder is already running")
+            self.failure = None
+            if self.demo:
+                from time import sleep
+
+                from satlab.domains.cfb.recording_demo import demo
+
+                key = "dashboard-demo-" + secrets.token_hex(4)
+
+                def run():
+                    try:
+                        demo(self.base, key, hold=True, wait=sleep)
+                    except (ContractError, ValueError, OSError) as exc:
+                        self.failure = getattr(exc, "code", type(exc).__name__)
+                    finally:
+                        with self.lock:
+                            self.worker = None
+
+                self.worker = Thread(target=run, daemon=True)
+                self.worker.start()
+            else:
+                import os
+                from zoneinfo import ZoneInfo
+
+                if self.config is None:
+                    raise ValueError(
+                        "Start the dashboard with --record-config to record"
+                    )
+                if offline():
+                    raise ValueError("External recording is disabled in offline mode")
+                settings = Settings.load(self.config)
+                if not settings.espn_permission.strip():
+                    raise ValueError(
+                        "Record ESPN source permission in the capture config first"
+                    )
+                slate = datetime.now(ZoneInfo(settings.timezone)).date().isoformat()
+                key = slate
+                logs = self.base / "recording_logs"
+                logs.mkdir(parents=True, exist_ok=True)
+                with (logs / (key + ".log")).open("ab") as log:
+                    process = subprocess.Popen(
+                        [
+                            sys.executable,
+                            "-m",
+                            "satlab.cli",
+                            "record",
+                            "start",
+                            "--id",
+                            key,
+                            "--date",
+                            slate,
+                            "--config",
+                            str(self.config.resolve()),
+                        ],
+                        env=os.environ | {"SATLAB_HOME": str(self.base.resolve())},
+                        stdin=subprocess.DEVNULL,
+                        stdout=log,
+                        stderr=log,
+                        creationflags=subprocess.CREATE_NO_WINDOW
+                        if os.name == "nt"
+                        else 0,
+                        start_new_session=os.name != "nt",
+                    )
+                self.worker = process
+
+                def reap():
+                    status = process.wait()
+                    with self.lock:
+                        if status:
+                            self.failure = "recorder_exit_" + str(status)
+                        self.worker = None
+
+                Thread(target=reap, daemon=True).start()
+            return {"id": key}
+
+    def status(self):
+        from satlab.core.recording import listings
+
+        return {
+            "sessions": listings(self.base)[-30:],
+            "enabled": self.demo or self.config is not None,
+            "demo": self.demo,
+            "failure": self.failure,
+        }
+
+    def stop(self, key):
+        from satlab.core.journal import Journal
+        from satlab.core.recording import recording_id
+
+        return Journal(self.base, recording_id(key)).request_stop()
+
+
+class DemoLab:
+    def __init__(self, base):
+        self.output = None
+        self.token = secrets.token_hex(24)
+        self.recordings = Recordings(base, demo=True)
+
+    def query(self, path, params):
+        if path == "/api/meta":
+            return {
+                "teams": [],
+                "seasons": [],
+                "holdouts": [],
+                "tasks": {},
+                "token": self.token,
+                "jobs": [],
+                "saved": [],
+                "demo": True,
+            }
+        raise ValueError("Historical games and model tools require the local archive")
+
+
 def serve(lab, port):
     class Handler(BaseHTTPRequestHandler):
         def _send(self, data, kind="application/json", status=200):
@@ -321,6 +455,8 @@ def serve(lab, port):
                     "/api/train",
                     "/api/save",
                     "/api/export",
+                    "/api/recordings/start",
+                    "/api/recordings/stop",
                 ) or not secrets.compare_digest(
                     self.headers.get("X-Lab-Token", ""), lab.token
                 ):
@@ -336,15 +472,27 @@ def serve(lab, port):
                 spec = json.loads(self.rfile.read(size))
                 if not isinstance(spec, dict):
                     raise ValueError("Invalid model specification")
+                if path == "/api/recordings/start" and not spec:
+                    return self._json(lab.recordings.start(), 202)
+                if path == "/api/recordings/stop" and spec.keys() == {"id"}:
+                    return self._json(lab.recordings.stop(spec["id"]))
+                if path.startswith("/api/recordings/"):
+                    raise ValueError("Invalid recorder command")
+                if isinstance(lab, DemoLab):
+                    raise ValueError("Training requires the local archive")
                 if path == "/api/save":
                     return self._json(lab.saved.save(lab.jobs, spec["id"]))
                 if path == "/api/export":
                     return self._json(lab.saved.export(spec["csv"]))
                 return self._json(lab.jobs.submit(spec), 202)
             if path == "/catalog.js":
+                if lab.output is None:
+                    return self._send(b"window.ZOO = null;", "text/javascript")
                 return self._send(
                     (lab.output / "zoo" / "catalog.js").read_bytes(), "text/javascript"
                 )
+            if path == "/api/recordings":
+                return self._json(lab.recordings.status())
             asset = path.removeprefix("/") or "index.html"
             if asset in ASSETS:
                 return self._send((STATIC / asset).read_bytes(), ASSETS[asset])
@@ -373,8 +521,15 @@ def main():
     parser.add_argument("--base", type=Path, default=Path(".local"))
     parser.add_argument("--output", type=Path, default=Path(".local/batch1"))
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--record-config", type=Path)
+    parser.add_argument("--demo", action="store_true")
     args = parser.parse_args()
-    server = serve(Lab(args.base, args.output), args.port)
+    app = (
+        DemoLab(args.base)
+        if args.demo
+        else Lab(args.base, args.output, args.record_config)
+    )
+    server = serve(app, args.port)
     print(f"Saturday Labs http://127.0.0.1:{server.server_port}/", flush=True)
     with server:
         server.serve_forever()

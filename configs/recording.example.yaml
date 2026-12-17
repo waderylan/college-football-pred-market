@@ -1,0 +1,17 @@
+# Copy to a private config and record the authorization for the selected data source.
+timezone: America/Denver
+espn: true
+espn_permission: ""
+retain_espn: false
+kalshi: false
+polymarket: false
+market_mappings: []
+team_crosswalk: {}
+market_tolerance_minutes: 30
+game_ids: []
+poll_seconds: 5
+discovery_seconds: 60
+concurrency: 4
+timeout_seconds: 10
+response_bytes: 4194304
+disk_bytes: 1073741824
