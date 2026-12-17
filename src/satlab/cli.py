@@ -177,7 +177,9 @@ def main() -> int:
     for name in ("status", "stop"):
         recording_actions.add_parser(name).add_argument("--id", required=True)
     record_demo = recording_actions.add_parser("demo")
-    record_demo.add_argument("--scenario", choices=["saturday", "replay"], default="saturday")
+    record_demo.add_argument(
+        "--scenario", choices=["saturday", "replay", "paper"], default="saturday"
+    )
     record_demo.add_argument("--id", default="demo01")
     record_seal = recording_actions.add_parser("seal")
     record_seal.add_argument("--id", required=True)
@@ -189,6 +191,12 @@ def main() -> int:
     recording_verify = replay_actions.add_parser("verify")
     recording_verify.add_argument("--recording", required=True)
     recording_verify.add_argument("--snapshot", required=True)
+    paper = commands.add_parser("paper")
+    paper_actions = paper.add_subparsers(dest="paper_action", required=True)
+    paper_run = paper_actions.add_parser("run")
+    paper_run.add_argument("--recording", required=True)
+    paper_run.add_argument("--snapshot", required=True)
+    paper_run.add_argument("--config", type=Path, required=True)
     live = commands.add_parser("live")
     live_actions = live.add_subparsers(dest="live_action", required=True)
     inspect = live_actions.add_parser("inspect")
@@ -247,6 +255,10 @@ def main() -> int:
                     if args.record_action == "stop"
                     else journal.status()
                 )
+        elif args.command == "paper":
+            from satlab.domains.cfb.paper_replay import read_config, run
+
+            result = run(home, args.recording, args.snapshot, read_config(args.config))
         elif args.command == "replay":
             from satlab.core.sealing import verify
 

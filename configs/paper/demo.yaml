@@ -1,0 +1,10 @@
+models: [fixture-winner-v1]
+fee_basis: hypothetical
+execution:
+  strategy: fixed_edge
+  starting_cash: "10"
+  fee: "0.01"
+  threshold: "0.02"
+  size: 5
+  latency_seconds: 2
+  wait_seconds: 5

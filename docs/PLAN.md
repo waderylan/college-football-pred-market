@@ -136,7 +136,7 @@ To try seeking, record `uv run --locked satlab record demo --scenario replay --i
 
 ## Phase 4 — Simulate decisions and fills
 
-- [ ] M04 Simulate strategies against delayed, finite books
+- [x] M04 Simulate strategies against delayed, finite books
 
 **Goal** Select a recording, model and strategy, then explain each abstention, cancellation and simulated fill.
 
@@ -152,6 +152,8 @@ To try seeking, record `uv run --locked satlab record demo --scenario replay --i
 6. Expose **Start simulation** and **Stop simulation** with **Simulated** visible. Model cards show task, training period and inputs. Preview price, fee, estimated difference, maximum cost and delay. Stopping releases pending reservations without stopping collection. Show timeline markers with expandable explanations. Never change running policy pins when selecting a display model.
 
 **Verify** Implement `paper run --recording demo01 --snapshot DIGEST --config configs/paper/demo.yaml`. Run the original pregame demo unchanged. Use `tests/acceptance/test_live_m04.py`.
+
+**Local operation** Run `satlab record demo --scenario paper --id paper-demo`, then `satlab record seal --id paper-demo`, using `uv run --locked` for both commands. Select the sealed recording in **Paper trading** or pass its digest and [demo config](../configs/paper/demo.yaml) to `paper run`. The demo uses an invented game, a fixed winner forecast and an explicitly hypothetical flat fee. Recorded Kalshi REST books have no source timestamp and cannot produce simulated fills.
 
 - `test_live_paper_horizons` A pregame arrival at kickoff rejects. A qualified in-game arrival after kickoff can fill. Reject stale, OT, swapped side and incompatible forecast.
 - `test_live_paper_arrival` Get exactly three units for $1.77. Reject an old source quote received late, $0.59 followed by $0.56, and a market suspended then reopened during the wait.

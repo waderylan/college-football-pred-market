@@ -1,7 +1,9 @@
 """Deterministic invented football packets for the recorder and loopback demo."""
 
 import json
+import sqlite3
 from copy import deepcopy
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
 from satlab.core.recording import Recorder, Settings, recording_id
@@ -10,6 +12,63 @@ SLATE = date(2026, 1, 1)
 ANCHOR = datetime(2026, 1, 1, 22, tzinfo=UTC)
 SCENARIO = "saturday"
 PLAY = "8100000101"
+PAPER_MODEL = "fixture-winner-v1"
+
+
+def _paper_packets(recorder, writer, game, ticker, book):
+    from satlab.core.store import canonical_json
+    from satlab.domains.cfb.live_state import reduce_game
+    from satlab.markets.feeds.kalshi import parse_book
+
+    def offer(size):
+        at = recorder.now()
+        book["orderbook_fp"]["no_dollars"] = [["0.42", size]]
+        event = replace(parse_book(ticker, book, game_id=game), event_at=at)
+        recorder._commit(
+            writer,
+            f"paper-quote-{size}",
+            json.dumps(book).encode(),
+            at,
+            [event],
+            source="kalshi",
+            provenance="synthetic",
+        )
+        return at
+
+    decision_at = offer("5")
+    events = recorder.journal.events()
+    state = reduce_game(events, game, at=decision_at)
+    body = {
+        "model_id": "Fixture winner",
+        "model_digest": PAPER_MODEL,
+        "probability": "0.66",
+        "horizon": "presnap",
+        "snap_id": state.snap_id,
+        "state_seq": state.seq,
+        "decision_seq": events[-1]["seq"],
+        "produced_at": decision_at,
+        "inputs": ["score", "clock"],
+        "training_period": "Synthetic fixture",
+    }
+    with sqlite3.connect(recorder.journal.path.with_name("forecasts.sqlite")) as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS forecasts (
+                   key TEXT PRIMARY KEY, game_id TEXT NOT NULL, horizon TEXT NOT NULL,
+                   model_id TEXT NOT NULL, probability REAL, decision_seq INTEGER NOT NULL,
+                   body TEXT NOT NULL)""")
+        db.execute(
+            "INSERT OR IGNORE INTO forecasts VALUES(?,?,?,?,?,?,?)",
+            (
+                PAPER_MODEL,
+                game,
+                "presnap",
+                body["model_id"],
+                0.66,
+                body["decision_seq"],
+                canonical_json(body),
+            ),
+        )
+    recorder.now()
+    offer("3")
 
 
 def game_rows():
@@ -149,7 +208,7 @@ def demo(home, key, *, hold=False, wait=None, scenario=SCENARIO):
     key = recording_id(key)
     clock = iter(ANCHOR + timedelta(seconds=i) for i in range(300))
     recorder = Recorder(home, key, Settings(retain_espn=True), now=lambda: next(clock))
-    if scenario not in (SCENARIO, "replay"):
+    if scenario not in (SCENARIO, "replay", "paper"):
         raise ValueError("Unknown recording demo")
     manifest = {"scenario": scenario, "date": SLATE.isoformat(), "version": 3}
     existing = recorder.journal.status()
@@ -248,6 +307,8 @@ def demo(home, key, *, hold=False, wait=None, scenario=SCENARIO):
                 cursor={"history": {first.game_id: cursor}},
                 provenance="synthetic",
             )
+            if scenario == "paper":
+                _paper_packets(recorder, writer, first.game_id, ticker, book)
             if scenario == "replay":
                 payload = _scoring_packet(payload)
                 items, cursor = espn.summary_events(

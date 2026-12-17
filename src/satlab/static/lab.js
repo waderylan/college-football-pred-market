@@ -1139,7 +1139,7 @@
       </section>`;
   }
 
-  const pages = {data:features,games,train};
+  const pages = {data:features,games,train,paper:()=>window.SatlabPaper($("#paper"),api)};
   let setup;
   async function initialize() {
     meta = await api("meta");

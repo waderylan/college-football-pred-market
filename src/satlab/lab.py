@@ -33,6 +33,7 @@ ASSETS = {
     "metadata.js": "text/javascript",
     "recording.js": "text/javascript",
     "replay.js": "text/javascript",
+    "paper.js": "text/javascript",
 }
 
 
@@ -418,6 +419,10 @@ class DemoLab:
 
 
 def serve(lab, port):
+    from satlab.domains.cfb.paper_jobs import PaperJobs
+
+    paper = PaperJobs(lab.recordings.base) if hasattr(lab, "recordings") else None
+
     class Handler(BaseHTTPRequestHandler):
         timeout = 5
 
@@ -472,6 +477,8 @@ def serve(lab, port):
                     "/api/export",
                     "/api/recordings/start",
                     "/api/recordings/stop",
+                    "/api/paper/start",
+                    "/api/paper/stop",
                 ) or not secrets.compare_digest(
                     self.headers.get("X-Lab-Token", ""), lab.token
                 ):
@@ -485,6 +492,12 @@ def serve(lab, port):
                 spec = json.loads(self.rfile.read(size))
                 if not isinstance(spec, dict):
                     raise ValueError("Invalid model specification")
+                if path == "/api/paper/start":
+                    return self._json(paper.start(spec), 202)
+                if path == "/api/paper/stop" and spec.keys() == {"job"}:
+                    return self._json(paper.stop(spec["job"]))
+                if path.startswith("/api/paper/"):
+                    raise ValueError("Invalid simulation command")
                 if path == "/api/recordings/start" and not spec:
                     return self._json(lab.recordings.start(), 202)
                 if path == "/api/recordings/stop" and spec.keys() == {"id"}:
@@ -506,6 +519,10 @@ def serve(lab, port):
                 )
             if path == "/api/recordings":
                 return self._json(lab.recordings.status())
+            if path == "/api/paper/models":
+                return self._json(paper.models(params["recording"], params["snapshot"]))
+            if path == "/api/paper/status":
+                return self._json(paper.status(params["job"]))
             if path.startswith("/api/replay/"):
                 from satlab.domains.cfb.replay_dashboard import (
                     FootballReplay,
