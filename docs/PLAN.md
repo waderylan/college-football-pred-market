@@ -49,7 +49,7 @@ Milestone count = 12
 - `test_baseline_late_label` sets b's label time exactly at cutoff. Fit only a, predict 2, exclude b from evaluation, and get MAE 4. Reverse the input order and compare keyed results.
 - `test_baseline_invalid_input` runs independent duplicate-ID, naive timestamp, nonfinite target and empty-training examples. Confirm specific errors and exit codes 2, 2, 2 and 3 with no fabricated score.
 
-- [ ] M02 Persist immutable data and replay corrections
+- [x] M02 Persist immutable data and replay corrections
 
 **Goal** A data revision can change the next decision without altering an earlier replay.
 

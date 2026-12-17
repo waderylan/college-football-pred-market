@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -8,6 +9,8 @@ import polars as pl
 
 from satlab.core.contracts import ContractError, finite, unique_key, utc
 from satlab.core.metrics import mae
+from satlab.core.replay import as_of
+from satlab.core.store import canonical_json, read_snapshot, write_snapshot
 from satlab.models.baselines import MeanRegressor
 
 
@@ -57,20 +60,69 @@ class Parser(argparse.ArgumentParser):
         raise ContractError("invalid_arguments", "arguments")
 
 
+def import_snapshot(home: Path, path: Path) -> dict:
+    try:
+        with path.open(encoding="utf-8-sig") as stream:
+            facts = []
+            for number, line in enumerate(stream, 1):
+                try:
+                    facts.append(json.loads(line))
+                except ValueError as exc:
+                    raise ContractError("invalid_json", f"line.{number}") from exc
+    except UnicodeError as exc:
+        raise ContractError("invalid_encoding", "path") from exc
+    except OSError as exc:
+        raise ContractError("read_failed", "path", 4) from exc
+    snapshot = write_snapshot(home, facts)
+    return {"snapshot_id": snapshot.snapshot_id, **snapshot.manifest}
+
+
+def replay_snapshot(home: Path, args: argparse.Namespace) -> dict:
+    when = utc(args.at, "at")
+    if (args.source is None) != (args.key is None):
+        raise ContractError("invalid_arguments", "source/key")
+    snapshot = read_snapshot(home, args.id)
+    keys = (
+        sorted({(fact["source"], fact["key"]) for fact in snapshot.facts})
+        if args.source is None
+        else [(args.source, args.key)]
+    )
+    requests = [
+        {"row_id": str(index), "source": source, "key": key, "decision_at": when}
+        for index, (source, key) in enumerate(keys)
+    ]
+    return {"snapshot_id": snapshot.snapshot_id, "rows": as_of(snapshot, requests)}
+
+
 def main() -> int:
     parser = Parser(prog="satlab")
-    commands = parser.add_subparsers(required=True)
+    commands = parser.add_subparsers(dest="command", required=True)
     run = commands.add_parser("baseline")
     run.add_argument("path", type=Path)
     run.add_argument("--cutoff", required=True)
+    snapshot = commands.add_parser("snapshot")
+    actions = snapshot.add_subparsers(dest="action", required=True)
+    ingest = actions.add_parser("import")
+    ingest.add_argument("path", type=Path)
+    replay = actions.add_parser("replay")
+    replay.add_argument("--id", required=True)
+    replay.add_argument("--at", required=True)
+    replay.add_argument("--source")
+    replay.add_argument("--key")
     try:
         args = parser.parse_args()
-        result = baseline(args.path, utc(args.cutoff, "cutoff"))
+        home = Path(os.environ.get("SATLAB_HOME", ".local"))
+        if args.command == "baseline":
+            result = baseline(args.path, utc(args.cutoff, "cutoff"))
+        elif args.action == "import":
+            result = import_snapshot(home, args.path)
+        else:
+            result = replay_snapshot(home, args)
     except ContractError as exc:
         print(json.dumps({"error": exc.code, "key": exc.key}))
         print(exc.code, exc.key, file=sys.stderr)
         return exc.status
-    print(json.dumps(result, sort_keys=True, allow_nan=False))
+    print(canonical_json(result))
     return 0
 
 
