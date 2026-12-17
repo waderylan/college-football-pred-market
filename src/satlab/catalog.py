@@ -2,13 +2,13 @@ import json
 from functools import partial
 from pathlib import Path
 
-from satlab.core.config import ExperimentConfig, load_config
+from satlab.core.config import ExperimentConfig, load_config, load_study_config
 from satlab.core.contracts import ContractError
 from satlab.core.features import build_features
 from satlab.core.store import canonical_json, read_snapshot, timestamp, write_snapshot
 
 _TASKS = {
-    "pregame_margin": ({"mae"}, {"mean", "ridge"}),
+    "pregame_margin": ({"mae"}, {"mean", "ridge", "catboost"}),
     "pregame_win": ({"log_loss", "brier"}, {"prevalence", "logistic"}),
 }
 _LEARNED_PARAMETERS = {"ridge": "alpha", "logistic": "C"}
@@ -26,6 +26,33 @@ def run_config(home: Path, path: Path, snapshot_id: str) -> dict:
         home,
         snapshot,
         config,
+        dataset_builder=dataset_builder,
+        feature_registry=registry,
+        estimator_factory=fit_model,
+    )
+
+
+def study_config(home: Path, path: Path, snapshot_id: str) -> dict:
+    profile = load_study_config(path)
+    config = load_config(path.parent / profile.base)
+    dataset_builder, registry = _bind_experiment(config)
+
+    from satlab.core.studies import StudySpec, run_study
+    from satlab.models.estimators import fit_model
+
+    study = StudySpec(
+        challenger=profile.challenger,
+        remove_groups=tuple(profile.remove_groups),
+        grid=profile.grid,
+        max_trials=profile.max_trials,
+        placebo_seed=profile.placebo_seed,
+    )
+    snapshot = read_snapshot(home, snapshot_id)
+    return run_study(
+        home,
+        snapshot,
+        config,
+        study=study,
         dataset_builder=dataset_builder,
         feature_registry=registry,
         estimator_factory=fit_model,
@@ -78,14 +105,15 @@ def _bind_experiment(config: ExperimentConfig):
                 raise ContractError("invalid_parameter", f"{model.id}.{field}")
         if parameter is not None and getattr(model, parameter) is None:
             setattr(model, parameter, 1.0)
+        learned = model.estimator not in ("mean", "prevalence")
         if model.columns is None:
-            model.columns = sorted(columns) if parameter is not None else []
+            model.columns = sorted(columns) if learned else []
         for column in model.columns:
             if column not in columns:
                 raise ContractError("invalid_feature_column", column)
         if len(set(model.columns)) != len(model.columns):
             raise ContractError("duplicate_feature_column", model.id)
-        if bool(model.columns) != (parameter is not None):
+        if bool(model.columns) != learned:
             raise ContractError("invalid_model_columns", model.id)
     if config.baseline not in seen_models:
         raise ContractError("unknown_baseline", config.baseline)

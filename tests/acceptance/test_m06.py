@@ -124,7 +124,27 @@ def test_fit_is_fold_local(repeated, tmp_path):
     )
     fold = next(r["fold_id"] for r in rows if r["group_id"] == "week-03-1")
     for model, folds in states.items():
-        assert folds[fold] == changed_states[model][fold]
+        before, after = folds[fold].copy(), changed_states[model][fold].copy()
+        if before["estimator"] == "catboost":
+            # The native format includes per-fit metadata. Compare prediction
+            # behavior, including on inputs outside the tiny held-out sample.
+            import base64
+
+            import numpy as np
+            from catboost import CatBoostRegressor
+
+            size = len(before["columns"]) + len(
+                before["preprocessing"]["indicator_columns"]
+            )
+            probes = np.random.default_rng(42).normal(size=(64, size))
+            outputs = []
+            for state in (before, after):
+                path = tmp_path / "fitted.cbm"
+                path.write_bytes(base64.b64decode(state.pop("native_base64")))
+                fitted = CatBoostRegressor().load_model(str(path))
+                outputs.append(fitted.predict(probes, thread_count=1))
+            np.testing.assert_allclose(outputs[0], outputs[1], atol=1e-10, rtol=0)
+        assert before == after
     # Independently derive the four Elo deltas and the univariate ridge solution.
     # Week one has a neutral 11 vs 12 game and non-neutral 13 vs 14 game.
     shift = 20 / (1 + 10 ** (55 / 400))

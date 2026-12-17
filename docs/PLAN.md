@@ -151,6 +151,7 @@ models:
   - {id: mean, estimator: mean}
   - {id: elo_line, estimator: ridge, columns: [elo_delta], alpha: 1.0}
   - {id: combined, estimator: ridge, alpha: 1.0}
+  - {id: catboost, estimator: catboost}
 metric: mae
 baseline: elo_line
 windows:
@@ -172,7 +173,7 @@ seed: 42
 
 ## Phase 3 — Prove reuse and portable training
 
-- [ ] M07 Compare feature groups, tune models, and track failures
+- [x] M07 Compare feature groups, tune models, and track failures
 
 **Goal** A researcher can answer which inputs helped on which games and reproduce the comparison. Adding a feature group to an experiment changes configuration only if its builder already exists.
 

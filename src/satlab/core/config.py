@@ -1,6 +1,7 @@
 """Strict parsing and normalization for versioned experiment YAML."""
 
 from pathlib import Path
+from typing import Annotated
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
@@ -102,7 +103,39 @@ class ExperimentConfig(BaseModel):
         ]
 
 
+class StudyConfig(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    version: int
+    base: str
+    challenger: str
+    remove_groups: list[str] = Field(min_length=1)
+    grid: dict[str, list[Annotated[float, Field(gt=0, allow_inf_nan=False)]]]
+    max_trials: int = Field(gt=0)
+    placebo_seed: int = Field(default=42, ge=0, lt=2**32)
+
+    @field_validator("version")
+    @classmethod
+    def _version(cls, value: int) -> int:
+        if value != 1:
+            raise ContractError("unsupported_config_version", "version")
+        return value
+
+    @field_validator("base")
+    @classmethod
+    def _base_path(cls, value: str) -> str:
+        return key_string(value, "base")
+
+
 def load_config(path: Path) -> ExperimentConfig:
+    return _load(path, ExperimentConfig)
+
+
+def load_study_config(path: Path) -> StudyConfig:
+    return _load(path, StudyConfig)
+
+
+def _load[Config: BaseModel](path: Path, schema: type[Config]) -> Config:
     try:
         with path.open(encoding="utf-8-sig") as stream:
             raw = yaml.load(stream, Loader=_UniqueLoader)
@@ -112,7 +145,7 @@ def load_config(path: Path) -> ExperimentConfig:
         raise ContractError("invalid_yaml", "config") from exc
 
     try:
-        return ExperimentConfig.model_validate(raw)
+        return schema.model_validate(raw)
     except ValidationError as exc:
         errors = exc.errors(include_url=False, include_input=False)
         first = errors[0]

@@ -9,6 +9,7 @@ models:
   - {id: mean, estimator: mean}
   - {id: elo_line, estimator: ridge, columns: [elo_delta], alpha: 1.0}
   - {id: combined, estimator: ridge, alpha: 1.0}
+  - {id: catboost, estimator: catboost}
 metric: mae
 baseline: elo_line
 windows:

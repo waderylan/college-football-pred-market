@@ -1,0 +1,8 @@
+version: 1
+base: cfb_margin.yaml
+challenger: combined
+remove_groups: [form, elo]
+grid:
+  alpha: [0.1, 1.0, 10.0]
+max_trials: 3
+placebo_seed: 42

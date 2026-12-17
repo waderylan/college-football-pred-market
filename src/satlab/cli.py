@@ -120,6 +120,12 @@ def main() -> int:
     experiment = commands.add_parser("run")
     experiment.add_argument("config", type=Path)
     experiment.add_argument("--snapshot", required=True)
+    study = commands.add_parser("study")
+    study.add_argument("config", type=Path)
+    study.add_argument("--snapshot", required=True)
+    compare = commands.add_parser("compare")
+    compare.add_argument("run_a")
+    compare.add_argument("run_b")
     football = commands.add_parser("cfb")
     football_actions = football.add_subparsers(dest="action", required=True)
     football_import = football_actions.add_parser("import")
@@ -155,6 +161,14 @@ def main() -> int:
             from satlab.catalog import run_config
 
             result = run_config(home, args.config, args.snapshot)
+        elif args.command == "study":
+            from satlab.catalog import study_config
+
+            result = study_config(home, args.config, args.snapshot)
+        elif args.command == "compare":
+            from satlab.core.tracking import compare_runs
+
+            result = compare_runs(home, args.run_a, args.run_b)
         elif args.command == "cfb":
             if args.action == "import":
                 from satlab.domains.cfb.source import import_cfb

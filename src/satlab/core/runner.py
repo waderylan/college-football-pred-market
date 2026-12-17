@@ -42,7 +42,8 @@ def _environment() -> dict:
         "threads": 1,
         "python": python_version(),
         "libraries": {
-            name: version(name) for name in ("numpy", "polars", "scikit-learn")
+            name: version(name)
+            for name in ("catboost", "numpy", "polars", "scikit-learn")
         },
     }
 
@@ -95,65 +96,72 @@ def _checked_predictions(raw, expected, model_id):
     return result
 
 
+def _model_parameters(model):
+    return {key: model[key] for key in ("alpha", "C") if model.get(key) is not None}
+
+
+def _fit_fold(model, training, test, features, estimator_factory, seed, run_id):
+    model_id, columns = model["id"], model["columns"]
+    fit = estimator_factory(
+        model["estimator"],
+        _matrix(training, features, columns),
+        [row["target"] for row in training],
+        seed=seed,
+        **_model_parameters(model),
+    )
+    values = _checked_predictions(
+        fit.predict(_matrix(test, features, columns)), test, model_id
+    )
+    predictions = []
+    for row, value in zip(test, values, strict=True):
+        metadata = {
+            key: row[key]
+            for key in (
+                "row_id",
+                "group_id",
+                "fold_id",
+                "task",
+                "horizon",
+                "decision_at",
+                "cutoff",
+                "label_revision",
+                "provenance",
+                "label_provenance",
+            )
+            if key in row
+        }
+        predictions.append(
+            {
+                **metadata,
+                "model_id": model_id,
+                "prediction": value,
+                "status": "ok" if row["target"] is not None else "unresolved",
+                "run_id": run_id,
+            }
+        )
+    return predictions, fit.to_dict()
+
+
 def _fit_models(config, folds, features, estimator_factory, run_id):
     train, evaluation = _by_fold(folds["train"]), _by_fold(folds["evaluation"])
     predictions, fitted = [], {}
     with threadpool_limits(limits=1):
         for model in config["models"]:
             model_id = model["id"]
-            columns = model["columns"]
             fitted[model_id] = {}
             for fold_id, test in evaluation.items():
-                training = train[fold_id]
-                kwargs = {
-                    key: model[key]
-                    for key in ("alpha", "C")
-                    if model.get(key) is not None
-                }
-                fit = estimator_factory(
-                    model["estimator"],
-                    _matrix(training, features, columns),
-                    [row["target"] for row in training],
-                    seed=config["seed"],
-                    **kwargs,
-                )
-                values = _checked_predictions(
-                    fit.predict(_matrix(test, features, columns)),
+                rows, state = _fit_fold(
+                    model,
+                    train[fold_id],
                     test,
-                    model_id,
+                    features,
+                    estimator_factory,
+                    config["seed"],
+                    run_id,
                 )
-                fitted[model_id][fold_id] = fit.to_dict()
-                for row, value in zip(test, values, strict=True):
-                    metadata = {
-                        key: row[key]
-                        for key in (
-                            "row_id",
-                            "group_id",
-                            "fold_id",
-                            "task",
-                            "horizon",
-                            "decision_at",
-                            "cutoff",
-                            "label_revision",
-                            "provenance",
-                            "label_provenance",
-                        )
-                        if key in row
-                    }
-                    predictions.append(
-                        {
-                            **metadata,
-                            "model_id": model_id,
-                            "prediction": value,
-                            "status": "ok"
-                            if row["target"] is not None
-                            else "unresolved",
-                            "run_id": run_id,
-                        }
-                    )
-    return sorted(
-        predictions, key=lambda row: (row["model_id"], row["fold_id"], row["row_id"])
-    ), fitted
+                fitted[model_id][fold_id] = state
+                predictions.extend(rows)
+    return predictions, fitted
 
 
 def _score(labels, predictions, metric, baseline):
@@ -226,6 +234,7 @@ def _result(manifest, scores):
         "paired": scores["paired"],
         "counts": scores["counts"],
         "provenance": manifest["data_provenance"],
+        **({"study": scores["study"]} if "study" in scores else {}),
     }
 
 
@@ -241,11 +250,37 @@ def run_experiment(
 ) -> dict:
     """Resolve features and folds, fit each model independently, then publish."""
     effective, feature_schema = _configuration(config, feature_registry)
+    return _run_prepared(
+        home,
+        snapshot,
+        config,
+        effective,
+        feature_schema,
+        dataset_builder,
+        feature_registry,
+        estimator_factory,
+        lock_path,
+    )
+
+
+def _run_prepared(
+    home,
+    snapshot,
+    config,
+    effective,
+    feature_schema,
+    dataset_builder,
+    feature_registry,
+    estimator_factory,
+    lock_path,
+    *,
+    study_fit=None,
+):
     digests = _digests(lock_path)
     provenance = snapshot.manifest["provenance"]
     experiment_id = digest(effective)
     cohort = dataset_builder(snapshot, config.minutes_before)
-    decisions, labels = cohort["decisions"], cohort["labels"]
+    decisions, labels = list(cohort["decisions"]), list(cohort["labels"])
     features = build_features(
         decisions,
         snapshot,
@@ -256,11 +291,15 @@ def run_experiment(
     feature_rows = {row["row_id"]: row["values"] for row in features["rows"]}
     folds = build_folds(decisions, labels, config.fold_windows(), config.score_as_of)
     environment = _environment()
+    fold_labels = sorted(
+        folds["evaluation"], key=lambda row: (row["fold_id"], row["row_id"])
+    )
     identity = {
         "experiment_id": experiment_id,
         "snapshot_id": snapshot.snapshot_id,
         "feature_id": features["feature_id"],
         "folds_id": digest(folds),
+        "evaluation_labels_id": digest(fold_labels),
         "environment": environment,
         **digests,
     }
@@ -269,10 +308,19 @@ def run_experiment(
     if existing is not None:
         return _result(*existing)
 
-    predictions, fitted = _fit_models(
-        effective, folds, feature_rows, estimator_factory, run_id
-    )
+    if study_fit is None:
+        predictions, fitted = _fit_models(
+            effective, folds, feature_rows, estimator_factory, run_id
+        )
+        study_report = None
+    else:
+        predictions, fitted, study_report = study_fit(
+            folds, labels, feature_rows, run_id
+        )
+    predictions.sort(key=lambda row: (row["model_id"], row["fold_id"], row["row_id"]))
     scores = _scorecard(effective, folds["evaluation"], predictions)
+    if study_report is not None:
+        scores["study"] = study_report
     fold_rows = [
         {**row, "table": table}
         for table in ("train", "evaluation")

@@ -10,6 +10,7 @@ from threadpoolctl import threadpool_limits
 from satlab.core.contracts import ContractError
 from satlab.core.model import FeatureMatrix, FittedModel, Preprocessing, model_number
 from satlab.models.baselines import MeanRegressor
+from satlab.models.catboost import FittedCatBoost, fit_catboost
 
 
 def _preprocess(X: FeatureMatrix) -> Preprocessing:
@@ -49,9 +50,9 @@ def fit_model(
     seed: int = 42,
     alpha: float = 1.0,
     C: float = 1.0,
-) -> FittedModel:
+) -> FittedModel | FittedCatBoost:
     """Fit the named estimator using only the supplied training rows."""
-    if estimator not in ("mean", "ridge", "prevalence", "logistic"):
+    if estimator not in ("mean", "ridge", "prevalence", "logistic", "catboost"):
         raise ContractError("unknown_estimator", estimator)
     if type(seed) is not int or not 0 <= seed < 2**32:
         raise ContractError("invalid_model_seed", "seed")
@@ -89,6 +90,9 @@ def fit_model(
 
     if not X.columns:
         raise ContractError("empty_feature_columns", estimator)
+    if estimator == "catboost":
+        with threadpool_limits(limits=1):
+            return fit_catboost(X, targets, seed=seed, preprocessing=_preprocess(X))
     if binary:
         model = LogisticRegression(
             alpha=model_number(1 / C, "C"),
