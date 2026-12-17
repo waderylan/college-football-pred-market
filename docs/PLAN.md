@@ -29,6 +29,26 @@ Milestone count = 12
 - **Reproducibility.** Use seed 42, stable ID sorting, and single-threaded CPU baselines. Use the same experiment definitions on CPU and GPU. Record device and precision. Verify GPU claims separately on hardware. Hash canonical UTF-8 JSON with SHA-256, sorted keys, compact separators, UTC ISO timestamps and no NaN. Compare semantic results after sorting, not Parquet bytes across library versions. Exclude run times and machine paths from content identities.
 - **Quality gate.** Run locked Ruff format and lint checks on `src`, `tests`, and any `scripts` and `fixtures` folders, then the full locked pytest suite. The helper rejects missing required tests, failures, skips and concurrent source changes. From M09 it also runs the accelerator integration in `.venv-gpu`. Dependency installation may require network access. Tests use local data. Do not use checks that only inspect filenames, source strings, object types, HTTP status, mocked calls or row counts.
 
+## Historical football evaluation
+
+Research design for the [hypothesis catalog](research/PROJECT_SPEC.md#3-model-and-hypothesis-catalog). The completed build below uses synthetic fixtures. M05 supports separated evaluation windows but includes eligible earlier games by default. Historical runs must also filter training membership explicitly.
+
+**Use noncontiguous seasons for training and evaluation.** For each evaluation season, refit from scratch on the earlier members of the training pool. Freeze parameters before the first decision. Use the source football season for membership, including postseason games played in January of the next calendar year.
+
+| Role | Football seasons | Use |
+|---|---|---|
+| Training and internal validation | 2004–06, 2008–09, 2011–12, 2014–15, 2017–18, 2021, 2023–24 | Tune only on earlier training seasons using chronological splits. |
+| Historical evaluation | 2007, 2010, 2013, 2016, 2019, 2022, 2025 | Score each season separately. Keep these seasons out of fitting and tuning in every fold. |
+| Pandemic stress test | 2020 | Evaluate separately using the same cutoff rule. Exclude from training and the primary mean. |
+| Pipeline validation | 2026 | Check coverage and replay timing while the season is incomplete. |
+| Prospective evaluation | 2027 | Freeze the protocol before kickoff and record predictions before outcomes arrive. |
+
+- **Example.** The 2016 fold trains on 2004–06, 2008–09, 2011–12 and 2014–15. The 2025 fold adds 2017–18, 2021 and 2023–24. Never fit on later games to score an earlier era. Historical scores are exploratory given the [prior analysis](research/PROJECT_SPEC.md#appendix-a-exploratory-postseason-quarterback-study).
+- **What can update.** Apply the training mask to estimators, preprocessing, calibration, ensemble weights and fitted priors. Keep the full chronological event log for features. A frozen update rule may use earlier results known at decision time, including earlier weeks of the evaluation season, for Elo, form and player usage. Save the input cutoff separately from the fitting cutoff.
+- **Era comparisons.** Report paired improvement (baseline loss minus model loss) by season and the equal-weight mean across covered evaluation seasons. Break out the [2023 first-down clock change](https://www.ncaa.org/news/media-center-football-timing-rules-approved-for-divisions-i-ii/) for pace and [2014 and 2024 playoff changes](https://collegefootballplayoff.com/sports/2026/8/10/cfp-history) for postseason studies. Compare the full eligible training pool with the last three eligible training seasons on identical games. Flag single-season evidence.
+- **Coverage.** Predeclare the fields and timestamp quality each hypothesis requires. Report missing seasons and game counts by reason. Preserve unquoted games in football metrics. Do not replace missing years after seeing performance or use reconstructed times as proof of live availability.
+- **Verification.** Persist training and evaluation game IDs and seasons for every fold. Assert exact season membership, disjoint game IDs across roles, and training labels available strictly before the cutoff. Check that January bowls stay with their season. Changing a held-out result must leave fitted parameters and all earlier forecasts unchanged. Verify that a later forecast can reflect that result once it becomes visible.
+
 ## Phase 1 — Establish trustworthy inputs
 
 - [x] M01 Run a real baseline from the command line
