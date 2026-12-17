@@ -253,7 +253,7 @@ seed: 42
 - `test_joint_sample_math` injects draws (7,3), (0,3), (7,7), (10,7). Expect home 0.5, tie 0.25, away 0.25, margins [4,−3,0,3] and totals [10,3,14,17]. Recompute losses independently. Reject full-game joins against this forecast.
 - `test_pace_counterfactual` fits the actual estimators to synthetic histories with equal scoring mix but very different durations. Under identical seeds, faster histories produce more possessions. Holding pace fixed removes that difference. Future drive edits must not change prior fitted rates.
 
-- [ ] M11 Replay frozen models and evaluate shadow forecasts
+- [x] M11 Replay frozen models and evaluate shadow forecasts
 
 **Goal** A fresh process can load a selected model, predict with the same inputs as training, and evaluate immutable forecasts after delayed outcomes arrive.
 
@@ -262,9 +262,9 @@ seed: 42
 **Build**
 
 1. In `core/registry.py` register a completed fit by model digest, feature schema and order, task, training cutoff, environment, supported precision and preprocessing state. Persist numeric transformations and fitted linear coefficients in checked JSON/NumPy arrays, CatBoost in its native format, and neural weights per M09. Reject missing or incompatible metadata. Do not load untrusted pickles.
-2. Define `register RUN_ID --model MODEL --fold FOLD --alias NAME`, `predict --alias NAME --snapshot ID --at UTC`, `score --as-of UTC` and `monitor --alias NAME`. Aliases select immutable versions. Preserve prior mapping for rollback. A forecast is keyed by model version, row ID, horizon and snapshot. Record inference time and input lineage. Never overwrite an issued forecast when an alias or schedule changes.
-3. Route predictions through M04 on one decision or a batch. Reject a model trained after the requested time. Use M02 for input and label visibility. Store pending, resolved, revised and excluded outcomes distinctly. One retry cannot add exposure or duplicate evaluation weight.
-4. Report per-feature missing fractions, shifts in mean relative to training standard deviation where nonzero, sample count, abstention rate and rolling probability calibration or MAE. Compute paired challenger results only after both predictions and labels exist. Require explicit review before changing aliases. For ensembles, accept only chronologically out-of-fold inputs for training and disallow in-sample features.
+2. Define `register RUN_ID --model MODEL --fold FOLD --alias NAME`, `predict --alias NAME --snapshot ID --at UTC`, `score --as-of UTC` and `monitor --alias NAME`. Aliases select immutable versions. `rollback --alias NAME` restores the preceding mapping. For a checked M09 regression result run `register RUN_ID --model mlp --fold FOLD --alias NAME --bundle PATH --neural-result RESULT` with the original export and matching run. A forecast is keyed by model version, row ID, horizon and snapshot. Record inference time and input lineage. Never overwrite an issued forecast when an alias or schedule changes.
+3. Route predictions through M04 on one decision or a batch. Reject a model trained after the requested time. Use M02 for input and label visibility. Use `score --as-of UTC --snapshot ID` to supply a later label snapshot. Store pending, resolved, revised and excluded outcomes distinctly. One retry cannot add exposure or duplicate evaluation weight.
+4. Report per-feature missing fractions, shifts in mean relative to training standard deviation where nonzero, sample count, abstention rate and rolling probability calibration or MAE. Use the latest 100 settled forecasts in decision order for rolling metrics. `monitor --alias NAME --challenger OTHER` compares paired outcomes only after both predictions and labels exist. Match on snapshot, row and horizon. Use the reference cohort as the coverage denominator. Require explicit review before changing aliases. For ensembles, accept only chronologically out-of-fold inputs for training and disallow in-sample features.
 
 **Verify**
 

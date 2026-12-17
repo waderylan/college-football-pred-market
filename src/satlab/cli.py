@@ -126,6 +126,25 @@ def main() -> int:
     compare = commands.add_parser("compare")
     compare.add_argument("run_a")
     compare.add_argument("run_b")
+    register = commands.add_parser("register")
+    register.add_argument("run_id")
+    register.add_argument("--model", required=True)
+    register.add_argument("--fold", required=True)
+    register.add_argument("--alias", required=True)
+    register.add_argument("--bundle", type=Path)
+    register.add_argument("--neural-result", type=Path)
+    rollback = commands.add_parser("rollback")
+    rollback.add_argument("--alias", required=True)
+    predict = commands.add_parser("predict")
+    predict.add_argument("--alias", required=True)
+    predict.add_argument("--snapshot", required=True)
+    predict.add_argument("--at", required=True)
+    score = commands.add_parser("score")
+    score.add_argument("--as-of", required=True)
+    score.add_argument("--snapshot")
+    monitor = commands.add_parser("monitor")
+    monitor.add_argument("--alias", required=True)
+    monitor.add_argument("--challenger")
     simulate = commands.add_parser("simulate")
     simulate.add_argument("--id", required=True)
     simulate.add_argument("--draws", type=int, default=1_000)
@@ -185,6 +204,48 @@ def main() -> int:
             from satlab.core.tracking import compare_runs
 
             result = compare_runs(home, args.run_a, args.run_b)
+        elif args.command == "register":
+            if args.bundle is not None or args.neural_result is not None:
+                if (
+                    args.model != "mlp"
+                    or args.bundle is None
+                    or args.neural_result is None
+                ):
+                    raise ContractError(
+                        "invalid_arguments", "bundle/neural-result/model"
+                    )
+                from satlab.core.registry import register_neural
+
+                result = register_neural(
+                    home,
+                    args.bundle,
+                    args.neural_result,
+                    args.fold,
+                    args.alias,
+                    run_id=args.run_id,
+                )
+            else:
+                from satlab.core.registry import register_model
+
+                result = register_model(
+                    home, args.run_id, args.model, args.fold, args.alias
+                )
+        elif args.command == "rollback":
+            from satlab.core.registry import rollback_alias
+
+            result = rollback_alias(home, args.alias)
+        elif args.command == "predict":
+            from satlab.catalog import predict_shadow
+
+            result = predict_shadow(home, args.alias, args.snapshot, args.at)
+        elif args.command == "score":
+            from satlab.catalog import score_shadow
+
+            result = score_shadow(home, args.as_of, args.snapshot)
+        elif args.command == "monitor":
+            from satlab.catalog import monitor_shadow
+
+            result = monitor_shadow(home, args.alias, args.challenger)
         elif args.command == "simulate":
             from satlab.catalog import simulate_cfb
 

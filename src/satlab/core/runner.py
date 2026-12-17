@@ -1,6 +1,5 @@
 """Execute a registered experiment against one immutable data snapshot."""
 
-import hashlib
 from collections import defaultdict
 from collections.abc import Callable, Mapping
 from importlib.metadata import version
@@ -10,17 +9,13 @@ from platform import python_version
 
 from threadpoolctl import threadpool_limits
 
-from satlab.core.artifacts import digest, find_run, write_run
+from satlab.core.artifacts import digest, find_run, text_digest, write_run
 from satlab.core.contracts import ContractError, finite
-from satlab.core.features import FeatureSpec, _graph, build_features
+from satlab.core.features import FeatureSpec, _graph, _implementation, build_features
 from satlab.core.metrics import evaluate
 from satlab.core.model import FeatureMatrix
 from satlab.core.splits import build_folds
 from satlab.core.store import Snapshot
-
-
-def _text_digest(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def _digests(lock_path: Path | None) -> dict:
@@ -30,11 +25,11 @@ def _digests(lock_path: Path | None) -> dict:
         return {
             "source_sha256": digest(
                 {
-                    path.relative_to(package).as_posix(): _text_digest(path)
+                    path.relative_to(package).as_posix(): text_digest(path)
                     for path in sorted(package.rglob("*.py"))
                 }
             ),
-            "lock_sha256": _text_digest(lock),
+            "lock_sha256": text_digest(lock),
         }
     except OSError as exc:
         raise ContractError("lineage_read_failed", "source/lock", 4) from exc
@@ -357,6 +352,13 @@ def _run_prepared(
         "seed": effective["seed"],
         "data_provenance": provenance,
         "feature_schema": feature_schema,
+        "feature_versions": {
+            spec.name: spec.version
+            for spec in _graph(config.features, feature_registry)
+        },
+        "feature_implementation": _implementation(
+            _graph(config.features, feature_registry), None
+        ),
         "training_ids": {
             fold_id: [row["row_id"] for row in rows]
             for fold_id, rows in _by_fold(folds["train"]).items()

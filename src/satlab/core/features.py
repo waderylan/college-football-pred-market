@@ -11,6 +11,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 from satlab.core import feature_cache, replay, store
+from satlab.core.artifacts import text_digest
 from satlab.core.contracts import ContractError, unique_key
 from satlab.core.feature_cache import read_partition, write_partition
 from satlab.core.store import Snapshot, canonical_json, key_string, timestamp
@@ -194,7 +195,7 @@ def _implementation(specs: list[FeatureSpec], extra: str | None) -> dict:
         except TypeError:
             source = None
         if source and Path(source).is_file():
-            source_hash = hashlib.sha256(Path(source).read_bytes()).hexdigest()
+            source_hash = text_digest(Path(source))
         elif extra is None:
             raise ContractError("missing_implementation_hash", spec.name)
         else:
@@ -208,9 +209,7 @@ def _implementation(specs: list[FeatureSpec], extra: str | None) -> dict:
             ]
         )
     return {
-        "modules": sorted(
-            hashlib.sha256(path.read_bytes()).hexdigest() for path in modules
-        ),
+        "modules": sorted(text_digest(path) for path in modules),
         "callbacks": callbacks,
         "extra": extra,
     }

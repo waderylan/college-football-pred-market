@@ -58,9 +58,66 @@ def build_decisions(snapshot: Snapshot, minutes: int, *, task: str = TASK) -> di
     }
 
 
-def pregame_decisions(snapshot: Snapshot, minutes: int) -> list[dict]:
-    decisions, _, _ = _cohort(snapshot, minutes)
+def pregame_decisions(
+    snapshot: Snapshot, minutes: int, *, task: str = TASK
+) -> list[dict]:
+    decisions, _, _ = _cohort(snapshot, minutes, task)
     return decisions
+
+
+def shadow_labels(
+    snapshot: Snapshot, task: str, forecasts: list[dict], as_of_at: datetime
+):
+    """Resolve later labels against issued participants even after a schedule change."""
+    if snapshot.manifest["parser_version"] != PARSER_VERSION:
+        raise ContractError("invalid_cfb_snapshot", snapshot.snapshot_id)
+    decisions = {row["row_id"]: row["decision"] for row in forecasts}
+    games = {row["group_id"] for row in decisions.values()}
+    outcomes = defaultdict(list)
+    schedule = {}
+    for fact in snapshot.facts:
+        if fact["key"] not in games:
+            continue
+        if fact["source"] == OUTCOME_SOURCE and not fact["tombstone"]:
+            outcomes[fact["key"]].append(fact)
+        if fact["source"] == SCHEDULE_SOURCE:
+            schedule[fact["fact_id"]] = fact
+    state = as_of(
+        Snapshot(snapshot.snapshot_id, snapshot.manifest, tuple(schedule.values())),
+        [
+            {
+                "row_id": game,
+                "source": SCHEDULE_SOURCE,
+                "key": game,
+                "decision_at": as_of_at,
+            }
+            for game in sorted(games)
+        ],
+    )
+    excluded = {}
+    for match in state:
+        fact = schedule.get(match["fact_id"])
+        if fact is not None and (
+            fact["tombstone"] or fact["payload"]["status"] == "canceled"
+        ):
+            excluded[match["key"]] = {
+                "target": None,
+                "revision": fact["revision"],
+                "label_available_at": fact["known_at"],
+                "provenance": fact["provenance"],
+                "reason": "withdrawn_schedule" if fact["tombstone"] else "canceled",
+            }
+    result = {}
+    for key, decision in decisions.items():
+        game = decision["group_id"]
+        result[key] = (
+            [excluded[game]]
+            if game in excluded
+            else _labels(
+                key, decision["home_id"], decision["away_id"], outcomes[game], task
+            )
+        )
+    return result
 
 
 def _cohort(

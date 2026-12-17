@@ -15,6 +15,14 @@ def model_number(value: Real, key: str) -> float:
     return finite(value, key)
 
 
+def model_columns(value) -> tuple[str, ...]:
+    if not isinstance(value, (list, tuple)) or any(
+        not isinstance(column, str) for column in value
+    ):
+        raise ContractError("invalid_model_state", "columns", 4)
+    return FeatureMatrix(value, ()).columns
+
+
 @dataclass(frozen=True, init=False)
 class FeatureMatrix:
     """The exact feature names and order associated with numeric rows."""
@@ -73,6 +81,32 @@ class Preprocessing:
         indicators = [X.columns.index(column) for column in self.indicator_columns]
         return np.column_stack((numeric, missing[:, indicators]))
 
+    @classmethod
+    def from_dict(cls, state: dict, columns: tuple[str, ...]) -> "Preprocessing":
+        if not isinstance(state, dict) or state.keys() != {
+            "medians",
+            "means",
+            "scales",
+            "indicator_columns",
+        }:
+            raise ContractError("invalid_model_state", "preprocessing", 4)
+        medians = _vector(state["medians"], len(columns), "medians")
+        means = _vector(state["means"], len(columns), "means")
+        scales = _vector(state["scales"], len(columns), "scales")
+        indicators = model_columns(state["indicator_columns"])
+        if (
+            any(scale <= 0 for scale in scales)
+            or tuple(column for column in columns if column in indicators) != indicators
+        ):
+            raise ContractError("invalid_model_state", "preprocessing", 4)
+        return cls(medians, means, scales, indicators)
+
+
+def _vector(value, size: int, key: str) -> tuple[float, ...]:
+    if not isinstance(value, (list, tuple)) or len(value) != size:
+        raise ContractError("invalid_model_state", key, 4)
+    return tuple(model_number(item, key) for item in value)
+
 
 @dataclass(frozen=True)
 class FittedModel:
@@ -115,3 +149,78 @@ class FittedModel:
         state["version"] = MODEL_VERSION
         state["parameters"] = dict(self.parameters)
         return state
+
+    @classmethod
+    def from_dict(cls, state: dict) -> "FittedModel":
+        fields = cls.__dataclass_fields__.keys() | {"version"}
+        if not isinstance(state, dict) or state.keys() != fields:
+            raise ContractError("invalid_model_state", "schema", 4)
+        if type(state["version"]) is not int or state["version"] != MODEL_VERSION:
+            raise ContractError("unsupported_model_version", "version", 4)
+        estimator = state["estimator"]
+        kind, parameter = {
+            "mean": ("regression", None),
+            "ridge": ("regression", "alpha"),
+            "prevalence": ("binary", None),
+            "logistic": ("binary", "C"),
+        }.get(estimator, (None, None))
+        seed, params = state["seed"], state["parameters"]
+        if (
+            kind is None
+            or kind != state["kind"]
+            or type(seed) is not int
+            or not 0 <= seed < 2**32
+            or not isinstance(params, dict)
+            or params.keys() != ({parameter} if parameter is not None else set())
+        ):
+            raise ContractError("invalid_model_state", "metadata", 4)
+        parameters = tuple(
+            (key, model_number(value, key)) for key, value in params.items()
+        )
+        if any(value <= 0 for _, value in parameters):
+            raise ContractError("invalid_model_state", "parameters", 4)
+        columns = model_columns(state["columns"])
+        status, fallback = state["fit_status"], state["fallback"]
+        constant_only = estimator in ("mean", "prevalence")
+        use_fallback = (
+            estimator == "logistic" and status == "fallback" and fallback == "one_class"
+        )
+        if not use_fallback and (status != "fitted" or fallback is not None):
+            raise ContractError("invalid_model_state", "fit_status", 4)
+        if constant_only or use_fallback:
+            value = model_number(state["constant"], "constant")
+            if (
+                state["intercept"] is not None
+                or state["preprocessing"] is not None
+                or _vector(state["coefficients"], 0, "coefficients")
+                or (kind == "binary" and not 0 <= value <= 1)
+            ):
+                raise ContractError("invalid_model_state", "constant", 4)
+            return cls(
+                estimator,
+                columns,
+                seed,
+                kind,
+                parameters,
+                status,
+                fallback,
+                constant=value,
+            )
+        if not columns or state["constant"] is not None:
+            raise ContractError("invalid_model_state", "linear", 4)
+        prep = Preprocessing.from_dict(state["preprocessing"], columns)
+        coefficients = _vector(
+            state["coefficients"],
+            len(columns) + len(prep.indicator_columns),
+            "coefficients",
+        )
+        return cls(
+            estimator,
+            columns,
+            seed,
+            kind,
+            parameters,
+            intercept=model_number(state["intercept"], "intercept"),
+            coefficients=coefficients,
+            preprocessing=prep,
+        )

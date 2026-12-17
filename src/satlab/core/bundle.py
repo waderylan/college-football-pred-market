@@ -419,6 +419,8 @@ def export_bundle(home: Path, run_id: str, destination: Path) -> dict:
             "lock_sha256": manifest["lock_sha256"],
             "data_provenance": manifest["data_provenance"],
             "feature_schema": types,
+            "feature_versions": manifest.get("feature_versions"),
+            "feature_implementation": manifest.get("feature_implementation"),
             "row_count": row_count,
             "artifact_checksums": {name: _sha(data) for name, data in payloads.items()},
         }

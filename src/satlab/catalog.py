@@ -69,6 +69,103 @@ def demo_demand(home: Path, seed: int) -> dict:
     }
 
 
+def predict_shadow(home: Path, alias: str, snapshot_id: str, at: str) -> dict:
+    from satlab.core.registry import resolve_alias
+    from satlab.core.shadow import issue_forecasts
+
+    at = timestamp(at, "at")
+    model = resolve_alias(home, alias, at=at)
+    domain, task = model.manifest["domain"], model.manifest["task"]
+    loader = _DOMAINS.get(domain)
+    if loader is None:
+        raise ContractError("unknown_domain", domain)
+    builder, registry, _, _ = loader(task)
+    if domain == "cfb":
+        from satlab.domains.cfb.decisions import pregame_decisions
+
+        decisions = partial(pregame_decisions, task=task)
+    else:
+
+        def decisions(snapshot, minutes):
+            return builder(snapshot, minutes)["decisions"]
+
+    return issue_forecasts(
+        home,
+        model,
+        read_snapshot(home, snapshot_id),
+        at,
+        alias=alias,
+        decision_builder=decisions,
+        feature_registry=registry,
+    )
+
+
+def score_shadow(home: Path, as_of: str, snapshot_id: str | None) -> dict:
+    from satlab.core.shadow import score_forecasts
+
+    at = timestamp(as_of, "as_of")
+    domain = None
+    if snapshot_id is not None:
+        snapshot = read_snapshot(home, snapshot_id)
+        domain = snapshot.manifest["parser_version"].partition(".")[0]
+        if domain not in _DOMAINS:
+            raise ContractError("invalid_label_snapshot", snapshot_id)
+    return score_forecasts(
+        home,
+        at,
+        label_provider=_shadow_labels,
+        snapshot_id=snapshot_id,
+        snapshot_domain=domain,
+    )
+
+
+def _shadow_labels(snapshot, domain, task, horizon, forecasts, at):
+    if domain == "cfb":
+        from satlab.domains.cfb.decisions import shadow_labels
+
+        return shadow_labels(snapshot, task, forecasts, at)
+    if domain == "demand":
+        from satlab.domains.demand.decisions import build_decisions
+
+        selected = {row["row_id"]: [] for row in forecasts}
+        for label in build_decisions(snapshot, horizon)["labels"]:
+            if label["row_id"] in selected:
+                selected[label["row_id"]].append(label)
+        return selected
+    raise ContractError("unknown_domain", domain)
+
+
+def monitor_shadow(home: Path, alias: str, challenger: str | None = None) -> dict:
+    from satlab.core.monitor import monitor_report
+    from satlab.core.registry import resolve_alias
+    from satlab.core.shadow import read_forecasts, read_scores
+
+    model = resolve_alias(home, alias)
+    contender = None
+    if challenger is not None:
+        challenger_model = resolve_alias(home, challenger)
+        for field in ("domain", "task", "horizon"):
+            if model.manifest[field] != challenger_model.manifest[field]:
+                raise ContractError("incompatible_challenger", field)
+        contender = read_forecasts(home, challenger_model.version_id)
+    kind = (
+        "binary" if model.manifest["metric"] in ("brier", "log_loss") else "regression"
+    )
+    report = monitor_report(
+        model.manifest["training_stats"],
+        read_forecasts(home, model.version_id),
+        read_scores(home),
+        kind=kind,
+        challenger=contender,
+    )
+    return {
+        "alias": alias,
+        "version_id": model.version_id,
+        "challenger": challenger,
+        **report,
+    }
+
+
 def study_config(home: Path, path: Path, snapshot_id: str) -> dict:
     profile = load_study_config(path)
     config = load_config(path.parent / profile.base)
