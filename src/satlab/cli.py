@@ -114,6 +114,9 @@ def main() -> int:
     features.add_argument("--task", required=True)
     features.add_argument("--groups", required=True)
     features.add_argument("--minutes", type=int, default=90)
+    split = commands.add_parser("split")
+    split.add_argument("--id", required=True)
+    split.add_argument("--windows", type=Path, required=True)
     football = commands.add_parser("cfb")
     football_actions = football.add_subparsers(dest="action", required=True)
     football_import = football_actions.add_parser("import")
@@ -141,6 +144,10 @@ def main() -> int:
             result = materialize_task_features(
                 home, args.id, args.task, args.groups.split(","), args.minutes
             )
+        elif args.command == "split":
+            from satlab.catalog import materialize_cfb_folds
+
+            result = materialize_cfb_folds(home, args.id, args.windows)
         elif args.command == "cfb":
             if args.action == "import":
                 from satlab.domains.cfb.source import import_cfb

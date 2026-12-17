@@ -109,7 +109,7 @@ Milestone count = 12
 - `test_elo_replay` gives equal teams one neutral home win, expecting 1510 and 1490. A later correction reversing that winner swaps those values only after it is ready. Equal-time decisions cannot observe each other's unresolved outcomes.
 - `test_feature_batch_parity` compares keyed single and batch outputs on shuffled requests, including nulls and lineage. Change feature version or source revision and require a cache miss. Reject a cyclic pair and a feature returning a future fact.
 
-- [ ] M05 Create leakage-resistant folds and trustworthy scores
+- [x] M05 Create leakage-resistant folds and trustworthy scores
 
 **Goal** Produce fold membership and independently checkable scores for regression, binary outcomes and sampled distributions.
 
