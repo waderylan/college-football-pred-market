@@ -109,7 +109,7 @@ From the repository root use `python -B .agents/skills/next-milestone/scripts/mi
 
 ## Phase 3 — Replay a recording
 
-- [ ] M03 Reproduce visible game and market state at any cursor
+- [x] M03 Reproduce visible game and market state at any cursor
 
 **Goal** Read a sealed recording offline. Pause, step, speed up and seek without changing later results.
 
@@ -129,6 +129,8 @@ From the repository root use `python -B .agents/skills/next-milestone/scripts/mi
 - `test_live_replay_invariance` Same reducer outputs and forecast hashes at all speeds and after backward seek. Expiry fires during silence. Two viewers can pause at different states.
 - `test_live_replay_integrity` Export while new rows arrive and prove only the pinned prefix was read. Alter one Parquet value and require rejection. Seek before final and confirm no final or settlement is exposed.
 - `test_live_replay_dashboard` Step across a touchdown and rewind via its chart. Check score, clock, text and prices at each position. Missing prices leave a usable field.
+
+**Local operation** Set `SATLAB_HOME` to the same base used by the dashboard. Run `uv run --locked satlab record seal --id demo01`, then verify the returned snapshot with `uv run --locked satlab replay verify --recording demo01 --snapshot DIGEST`. Open **Games → Replay** and select that recording. **Archive** still opens downloaded historical games. An as-recorded view may have no forecast until the original inference was recorded and became visible. A What if view only scores with a compatible fit and context.
 
 ## Phase 4 — Simulate decisions and fills
 

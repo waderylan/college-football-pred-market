@@ -32,6 +32,7 @@ ASSETS = {
     "lab.css": "text/css",
     "metadata.js": "text/javascript",
     "recording.js": "text/javascript",
+    "replay.js": "text/javascript",
 }
 
 
@@ -505,6 +506,33 @@ def serve(lab, port):
                 )
             if path == "/api/recordings":
                 return self._json(lab.recordings.status())
+            if path.startswith("/api/replay/"):
+                from satlab.domains.cfb.replay_dashboard import (
+                    FootballReplay,
+                    recordings,
+                )
+
+                home = lab.recordings.base
+                if path == "/api/replay/recordings":
+                    return self._json({"recordings": recordings(home)})
+                playback = FootballReplay(
+                    home, params["recording"], params["snapshot"], lab.live
+                )
+                if path == "/api/replay/games":
+                    return self._json({"games": playback.games()})
+                if path == "/api/replay/frames":
+                    return self._json({"frames": playback.frames(params["game"])})
+                if path == "/api/replay/view":
+                    return self._json(
+                        playback.view(
+                            params["game"],
+                            int(params["seq"]),
+                            mode=params.get("mode", "recorded"),
+                            model=params.get("model") or None,
+                            at=params.get("at"),
+                        )
+                    )
+                raise KeyError(path)
             if path == "/api/live/games":
                 return self._json(lab.live.games())
             if path == "/api/live/game":

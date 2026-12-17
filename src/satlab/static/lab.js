@@ -752,21 +752,36 @@
   function games() {
     const root = $("#games");
     root.innerHTML = `<nav class="row" id="gameModes" aria-label="Game mode">
-      <button id="liveGames" aria-pressed="false">Live</button><button id="replayGames" aria-pressed="true">Replay</button></nav>
-      <div id="liveMode" hidden></div><div id="replayMode"></div>`;
+      <button id="liveGames" aria-pressed="false">Live</button><button id="replayGames" aria-pressed="true">Archive</button>
+      <button id="recordingReplay" aria-pressed="false">Replay</button></nav>
+      <div id="liveMode" hidden></div><div id="replayMode"></div><div id="sealedMode" hidden></div>`;
     let showLive;
-    function mode(live) {
+    function mode(live, sealed=false) {
       $("#liveMode").hidden = !live;
-      $("#replayMode").hidden = live;
+      $("#replayMode").hidden = live || sealed;
+      $("#sealedMode").hidden = !sealed;
       $("#liveGames").setAttribute("aria-pressed",String(live));
-      $("#replayGames").setAttribute("aria-pressed",String(!live));
+      $("#replayGames").setAttribute("aria-pressed",String(!live && !sealed));
+      $("#recordingReplay").setAttribute("aria-pressed",String(sealed));
       if (live) showLive ??= liveGames($("#liveMode"));
+      if (sealed && !$("#sealedMode").dataset.ready) {
+        window.mountRecordingReplay($("#sealedMode"));
+        $("#sealedMode").dataset.ready = "true";
+      }
       showLive?.(live);
     }
     $("#liveGames").onclick = ()=>mode(true);
     $("#replayGames").onclick = ()=>mode(false);
+    $("#recordingReplay").onclick = ()=>mode(false,true);
     replayGames();
   }
+
+  window.drawRecordedField = (target,data) => {
+    const state=data.state;
+    const teams=gameTeams(data.game);
+    const dir = state.possession_id == null ? 0 : String(state.possession_id)===String(teams[0].id) ? 1 : -1;
+    target.innerHTML=field({before:{spot:state.spot},after:{},down:state.down,distance:state.distance},teams,dir);
+  };
 
   function replayGames() {
     if (meta.demo) {

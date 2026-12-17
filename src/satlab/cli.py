@@ -179,6 +179,16 @@ def main() -> int:
     record_demo = recording_actions.add_parser("demo")
     record_demo.add_argument("--scenario", choices=["saturday"], default="saturday")
     record_demo.add_argument("--id", default="demo01")
+    record_seal = recording_actions.add_parser("seal")
+    record_seal.add_argument("--id", required=True)
+    record_seal.add_argument("--through-seq", type=int)
+    recording_replay = commands.add_parser("replay")
+    replay_actions = recording_replay.add_subparsers(
+        dest="replay_action", required=True
+    )
+    recording_verify = replay_actions.add_parser("verify")
+    recording_verify.add_argument("--recording", required=True)
+    recording_verify.add_argument("--snapshot", required=True)
     live = commands.add_parser("live")
     live_actions = live.add_subparsers(dest="live_action", required=True)
     inspect = live_actions.add_parser("inspect")
@@ -226,6 +236,10 @@ def main() -> int:
                 )
             elif args.record_action == "demo":
                 result = capture_demo(home, args.id)
+            elif args.record_action == "seal":
+                from satlab.core.sealing import seal
+
+                result = seal(home, args.id, args.through_seq)
             else:
                 journal = Journal(home, recording_id(args.id))
                 result = (
@@ -233,6 +247,10 @@ def main() -> int:
                     if args.record_action == "stop"
                     else journal.status()
                 )
+        elif args.command == "replay":
+            from satlab.core.sealing import verify
+
+            result = verify(home, args.recording, args.snapshot)
         elif args.command == "live":
             from satlab.domains.cfb.live_dashboard import LiveDashboard
             from satlab.domains.cfb.research import verified_tables
