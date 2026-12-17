@@ -2,6 +2,7 @@ from collections import deque
 from statistics import mean
 
 from satlab.core.features import FactInput, FeatureInputs, FeatureSpec, MissingValue
+from satlab.core.news import news_feature
 from satlab.domains.cfb.source import OUTCOME_SOURCE, SCHEDULE_SOURCE
 
 _DECISION_FIELDS = {"group_id": str, "home_id": str, "away_id": str, "neutral": bool}
@@ -119,4 +120,5 @@ ELO = FeatureSpec(
     },
     compute=_elo,
 )
-FEATURE_SPECS = {spec.name: spec for spec in (FORM, ELO)}
+NEWS = news_feature("cfb.news", {"home": "home_id", "away": "away_id"})
+FEATURE_SPECS = {spec.name: spec for spec in (FORM, ELO, NEWS)}

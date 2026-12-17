@@ -49,6 +49,31 @@ Research design for the [hypothesis catalog](research/PROJECT_SPEC.md#3-model-an
 - **Coverage.** Predeclare the fields and timestamp quality each hypothesis requires. Report missing seasons and game counts by reason. Preserve unquoted games in football metrics. Do not replace missing years after seeing performance or use reconstructed times as proof of live availability.
 - **Verification.** Persist training and evaluation game IDs and seasons for every fold. Assert exact season membership, disjoint game IDs across roles, and training labels available strictly before the cutoff. Check that January bowls stay with their season. Changing a held-out result must leave fitted parameters and all earlier forecasts unchanged. Verify that a later forecast can reflect that result once it becomes visible.
 
+### Local research data
+
+Run from the repository root with the existing private archive. A fresh clone contains code and synthetic tests only. Keep downloaded data, provider manifests and generated tables under ignored `.local/`. Use `--base PATH` for a separate workspace with the same `data/` layout.
+
+1. After acquisition or a code change, run `uv run --locked python -m satlab.domains.cfb.research build`. Inspect changed source manifests before rebuilding. It checks recorded hashes, publisher digests where present, file formats and table constraints. Each successful build publishes a version under `.local/verified/` and updates `CURRENT` last. A failed build leaves the previous version intact.
+2. Before an experiment, run `uv run --locked python -m satlab.domains.cfb.research verify` or call `from satlab.domains.cfb.research import verified_tables` and `tables = verified_tables()`. Use the returned directory and record `tables.parent.name` with the experiment. Verification rechecks input bytes, table hashes and schemas, manifest ID and build code. Investigate drift before rebuilding. The version's `manifest.json` contains counts, checksums and exclusions.
+3. Read only the required Parquet columns. Treat the archive as reconstructed. Hash equality establishes file identity. Each study still needs join, availability and coverage checks at its own prediction horizon.
+
+| Directory | Keys and safe use |
+|---|---|
+| `football/` | Join `games`, `labels` and `coverage` on `season, game_id`. Games require two FBS teams and a final. Conflicting NCAA finals go to `quarantine`. Filter `ncaa_confirmed` to require agreement. Coverage and labels are retrospective. Play and drive keys extend the game key with `game_play_number` and `drive_id` respectively. Missing events do not remove a valid game. |
+| `football/folds.parquet` | Select one `evaluation_season`, then `role` (`train`, `evaluation`, `stress`). Use `recent_training_pool` for the shorter fit. Membership alone cannot certify label availability. Exclude unconfirmed timing from live claims. |
+| `box/` | `team_box` adds `team_id`. Offensive `player_box` adds `athlete_id, category` to the team key. Check for partial boxes and inspect `quarantine`. Use earlier games only for pregame features. |
+| `markets/` | Join Polymarket winner marks to references by `token_id`. Preserve resolution and side. Verify a separate game mapping before comparing forecasts. Marks lack executable depth and receipt times. ESPN home spreads exclude defaults, missing values and inconsistent signs. They have no quote time. |
+| `weather/` | ASOS observations and GFS MOS forecasts use different station IDs. Check venue, distance, historical station coverage and publication delay before joining. Observations describe realized conditions. Forecast runtime alone cannot prove availability. |
+
+Source files outside these exports, including recruiting, transfers, rankings and depth charts, remain research inputs. Inventory checks do not certify their identities, dates or fitness for a model. Review [SportsDataverse attribution and upstream conditions](https://github.com/sportsdataverse/sportsdataverse-data/blob/main/DATA-USE.md) and each source's terms before redistribution.
+
+#### Optional news features
+
+- Put each source batch under `.local/news/data/<batch>/` with `pregame_headlines.parquet` and `manifest.json` containing `sha256` and `rows`. See [the football adapter](../src/satlab/domains/cfb/news.py) for required fields. Preserve the publisher, canonical URL, retrieval time, match evidence and original timestamp with timezone. Match the exact participants and kickoff to one game within 30 days. Exclude ambiguous, undated and postgame content at acquisition. The validator rejects conflicting records. Treat the retrieved headline as reconstructed even with an original publication time.
+- Run `uv run --locked python -m satlab.domains.cfb.news build`, then use the same command with `verify` or `replay --minutes 90`. Replay includes all games in sampled seasons, saves the feature partition and reports visible coverage. The news version pins its football input. A new football version requires a new news build.
+- For an existing CFB experiment, use `attach --home PATH --snapshot ID` on the news command. Supply the returned child snapshot to the experiment. Use `features: [form, elo, news]` and compare against `[form, elo]` on the same child, games, model and splits. The adapter requires matching schedule keys, provider team IDs and kickoff times. Keep news out of default models until it improves held-out results. Compare coverage-only columns against coverage plus tone to detect publisher selection effects.
+- The [shared feature](../src/satlab/core/news.py) uses only visible stories published in the seven days before each decision. It deduplicates normalized headlines per subject and group. The football adapter excludes game-day guides. For each side, count visible previews, average English VADER compound tone, and measure hours since the latest publication. Zero articles yields missing tone and age. A neutral headline scores zero. A disclosed edit delays availability until the edit time. Unknown receipt and headline history prevent live claims. Team communications can reflect promotional language. Never call a network model inside replay or fitting.
+
 ## Phase 1 — Establish trustworthy inputs
 
 - [x] M01 Run a real baseline from the command line
