@@ -161,6 +161,13 @@ def main() -> int:
     demo_actions = demo.add_subparsers(dest="demo", required=True)
     demand = demo_actions.add_parser("demand")
     demand.add_argument("--seed", type=int, default=42)
+    full_demo = demo_actions.add_parser("all")
+    full_demo.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help="Seed for demand inputs and regulation draws; model fits use the committed configuration seeds",
+    )
     football = commands.add_parser("cfb")
     football_actions = football.add_subparsers(dest="action", required=True)
     football_import = football_actions.add_parser("import")
@@ -260,9 +267,14 @@ def main() -> int:
 
                 result = score_bundle(args.path, estimator_factory=fit_model)
         elif args.command == "demo":
-            from satlab.catalog import demo_demand
+            if args.demo == "demand":
+                from satlab.catalog import demo_demand
 
-            result = demo_demand(home, args.seed)
+                result = demo_demand(home, args.seed)
+            else:
+                from satlab.demo import demo_all
+
+                result = demo_all(home, args.seed)
         elif args.command == "cfb":
             if args.action == "import":
                 from satlab.domains.cfb.source import import_cfb
