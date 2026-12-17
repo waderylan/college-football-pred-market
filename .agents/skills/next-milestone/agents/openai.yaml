@@ -1,0 +1,4 @@
+interface:
+  display_name: "Next ML Platform Milestone"
+  short_description: "Build and verify one ML platform milestone"
+  default_prompt: "Use $next-milestone to research, implement, and verify the next unchecked milestone in docs/PLAN.md."
