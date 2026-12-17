@@ -68,7 +68,7 @@ Milestone count = 12
 - `test_snapshot_integrity` imports the same facts reversed and with exact duplicates. Assert identical logical ID and values. Change one byte in a copied data file and require a checksum failure before replay. Also reject a conflicting revision.
 - `test_replay_matches_reference` compares shuffled multi-key requests with a simple independent Python loop over at least 100 seeded generated histories. Include delayed lower revisions, unknown keys and identical timestamps from distinct sources.
 
-- [ ] M03 Adapt football data without polluting the core
+- [x] M03 Adapt football data without polluting the core
 
 **Goal** Import an explicitly supplied play file and schedule, map teams, build pregame decisions, and keep labels and exclusions separate.
 

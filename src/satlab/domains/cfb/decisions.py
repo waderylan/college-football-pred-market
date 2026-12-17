@@ -1,0 +1,169 @@
+import hashlib
+from collections import Counter, defaultdict
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from satlab.core.contracts import ContractError
+from satlab.core.replay import as_of
+from satlab.core.store import Snapshot, canonical_json, read_snapshot, timestamp
+from satlab.domains.cfb.source import (
+    IMPORT_SOURCE,
+    OUTCOME_SOURCE,
+    PARSER_VERSION,
+    SCHEDULE_SOURCE,
+)
+
+HORIZONS = (4320, 1440, 90, 30, 5)
+TASK = "pregame_margin"
+
+
+def cfb_decisions(home: Path, snapshot_id: str, minutes: int) -> dict:
+    return build_decisions(read_snapshot(home, snapshot_id), minutes)
+
+
+def build_decisions(snapshot: Snapshot, minutes: int) -> dict:
+    if minutes not in HORIZONS:
+        raise ContractError("invalid_horizon", "minutes")
+    metadata = [fact for fact in snapshot.facts if fact["source"] == IMPORT_SOURCE]
+    if (
+        snapshot.manifest["parser_version"] != PARSER_VERSION
+        or len(metadata) != 1
+        or metadata[0]["tombstone"]
+    ):
+        raise ContractError("invalid_cfb_snapshot", snapshot.snapshot_id)
+    exclusions = Counter(metadata[0]["payload"]["exclusions"])
+    schedule = [fact for fact in snapshot.facts if fact["source"] == SCHEDULE_SOURCE]
+    latest = {}
+    outcomes = defaultdict(list)
+    for fact in snapshot.facts:
+        if fact["source"] == OUTCOME_SOURCE and not fact["tombstone"]:
+            outcomes[fact["key"]].append(fact)
+
+    candidates, requests = {}, []
+    for fact in schedule:
+        game = fact["key"]
+        if game not in latest or latest[game]["revision"] < fact["revision"]:
+            latest[game] = fact
+        if fact["tombstone"] or fact["payload"]["status"] == "canceled":
+            continue
+        kickoff = timestamp(fact["payload"]["kickoff_at"], f"{game}.kickoff_at")
+        try:
+            decision_at = kickoff - timedelta(minutes=minutes)
+        except OverflowError:
+            continue
+        row_id = _row_id(fact, minutes, decision_at)
+        candidates[row_id] = fact
+        requests.append(
+            {
+                "row_id": row_id,
+                "source": SCHEDULE_SOURCE,
+                "key": game,
+                "decision_at": decision_at,
+            }
+        )
+
+    schedule_snapshot = Snapshot(
+        snapshot.snapshot_id, snapshot.manifest, tuple(schedule)
+    )
+    decisions, labels, statuses, has_checkpoint = [], [], {}, set()
+    for match in as_of(schedule_snapshot, requests):
+        row_id = match["row_id"]
+        fact = candidates[row_id]
+        # Replay selects the highest revision visible at the checkpoint, including
+        # a cancellation or tombstone that supersedes an earlier schedule.
+        if match["fact_id"] != fact["fact_id"]:
+            continue
+        game, payload = match["key"], fact["payload"]
+        has_checkpoint.add(game)
+        reason = _division_exclusion(payload)
+        if reason:
+            exclusions[reason] += 1
+            continue
+
+        home, away, neutral = (
+            payload[key] for key in ("home_id", "away_id", "neutral")
+        )
+        decisions.append(
+            {
+                "row_id": row_id,
+                "group_id": game,
+                "subject_id": home,
+                "decision_at": match["decision_at"],
+                "horizon": minutes,
+                "task": TASK,
+                "schedule_revision": fact["revision"],
+                "home_id": home,
+                "away_id": away,
+                "neutral": neutral,
+                "home_advantage": int(not neutral),
+                "provenance": fact["provenance"],
+            }
+        )
+        terminal = latest[game]
+        canceled = (
+            not terminal["tombstone"] and terminal["payload"]["status"] == "canceled"
+        )
+        revisions = [] if canceled else _labels(row_id, home, away, outcomes[game])
+        labels.extend(revisions)
+        status = "resolved" if revisions else "canceled" if canceled else "unresolved"
+        statuses[row_id] = status
+        if status != "resolved":
+            exclusions[status] += 1
+
+    for game, fact in latest.items():
+        if game in has_checkpoint or fact["tombstone"]:
+            continue
+        reason = (
+            "canceled"
+            if fact["payload"]["status"] == "canceled"
+            else "missing_checkpoint"
+        )
+        exclusions[reason] += 1
+    return {
+        "snapshot_id": snapshot.snapshot_id,
+        "decisions": sorted(decisions, key=lambda row: row["row_id"]),
+        "labels": sorted(labels, key=lambda row: (row["row_id"], row["revision"])),
+        "label_status": statuses,
+        "exclusions": dict(exclusions),
+        "provenance": snapshot.manifest["provenance"],
+    }
+
+
+def _row_id(fact: dict, minutes: int, decision_at: datetime) -> str:
+    identity = [
+        "cfb",
+        fact["key"],
+        fact["payload"]["home_id"],
+        TASK,
+        minutes,
+        fact["revision"],
+        decision_at,
+    ]
+    return hashlib.sha256(canonical_json(identity).encode("utf-8")).hexdigest()
+
+
+def _division_exclusion(payload: dict) -> str | None:
+    divisions = {payload["home_division"], payload["away_division"]}
+    if divisions & {None, "", "unknown", "UNKNOWN"}:
+        return "unknown_division"
+    if len(divisions) > 1:
+        return "mixed_division"
+    return "non_fbs" if divisions != {"FBS"} else None
+
+
+def _labels(row_id: str, home: str, away: str, outcomes: list[dict]) -> list[dict]:
+    labels = []
+    for fact in outcomes:
+        payload = fact["payload"]
+        if (payload["home_id"], payload["away_id"]) != (home, away):
+            continue
+        labels.append(
+            {
+                "row_id": row_id,
+                "target": float(payload["home_score"] - payload["away_score"]),
+                "label_available_at": fact["known_at"],
+                "revision": fact["revision"],
+                "provenance": fact["provenance"],
+            }
+        )
+    return labels

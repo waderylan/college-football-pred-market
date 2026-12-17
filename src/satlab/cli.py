@@ -109,11 +109,44 @@ def main() -> int:
     replay.add_argument("--at", required=True)
     replay.add_argument("--source")
     replay.add_argument("--key")
+    football = commands.add_parser("cfb")
+    football_actions = football.add_subparsers(dest="action", required=True)
+    football_import = football_actions.add_parser("import")
+    football_import.add_argument("--plays", type=Path, required=True)
+    football_import.add_argument("--schedule", type=Path, required=True)
+    football_import.add_argument("--outcomes", type=Path, required=True)
+    football_import.add_argument("--aliases", type=Path, required=True)
+    football_import.add_argument("--reconstructed", action="store_true")
+    football_import.add_argument(
+        "--delay-minutes",
+        type=int,
+        help="Assumed delay from scheduled kickoff to reconstructed outcome availability",
+    )
+    football_decisions = football_actions.add_parser("decisions")
+    football_decisions.add_argument("--id", required=True)
+    football_decisions.add_argument("--minutes", type=int, required=True)
     try:
         args = parser.parse_args()
         home = Path(os.environ.get("SATLAB_HOME", ".local"))
         if args.command == "baseline":
             result = baseline(args.path, utc(args.cutoff, "cutoff"))
+        elif args.command == "cfb":
+            if args.action == "import":
+                from satlab.domains.cfb.source import import_cfb
+
+                result = import_cfb(
+                    home,
+                    plays=args.plays,
+                    schedule=args.schedule,
+                    outcomes=args.outcomes,
+                    aliases=args.aliases,
+                    reconstructed=args.reconstructed,
+                    delay_minutes=args.delay_minutes,
+                )
+            else:
+                from satlab.domains.cfb.decisions import cfb_decisions
+
+                result = cfb_decisions(home, args.id, args.minutes)
         elif args.action == "import":
             result = import_snapshot(home, args.path)
         else:
