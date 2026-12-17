@@ -126,6 +126,13 @@ def main() -> int:
     compare = commands.add_parser("compare")
     compare.add_argument("run_a")
     compare.add_argument("run_b")
+    bundle = commands.add_parser("bundle")
+    bundle_actions = bundle.add_subparsers(dest="bundle_action", required=True)
+    bundle_export = bundle_actions.add_parser("export")
+    bundle_export.add_argument("run_id")
+    bundle_export.add_argument("--out", required=True, type=Path)
+    bundle_verify = bundle_actions.add_parser("verify")
+    bundle_verify.add_argument("path", type=Path)
     demo = commands.add_parser("demo")
     demo_actions = demo.add_subparsers(dest="demo", required=True)
     demand = demo_actions.add_parser("demand")
@@ -173,6 +180,15 @@ def main() -> int:
             from satlab.core.tracking import compare_runs
 
             result = compare_runs(home, args.run_a, args.run_b)
+        elif args.command == "bundle":
+            from satlab.core.bundle import export_bundle, score_bundle
+
+            if args.bundle_action == "export":
+                result = export_bundle(home, args.run_id, args.out)
+            else:
+                from satlab.models.estimators import fit_model
+
+                result = score_bundle(args.path, estimator_factory=fit_model)
         elif args.command == "demo":
             from satlab.catalog import demo_demand
 

@@ -132,6 +132,10 @@ def run_checks(root, goals):
                 str(report),
             ],
         ]
+        for command in commands[:2]:
+            for folder in ("scripts", "fixtures"):
+                if (root / folder).is_dir():
+                    command.append(folder)
         if any(g.key == "M09" for g in goals):
             commands.append(
                 [
@@ -156,6 +160,8 @@ def run_checks(root, goals):
             # A Windows interpreter shim can leak its own standard library to uv.
             env.pop("PYTHONHOME", None)
             env.pop("PYTHONPATH", None)
+            if args[0] == "--extra":
+                env["UV_PROJECT_ENVIRONMENT"] = str(root / ".venv-gpu")
             subprocess.run(cmd, cwd=root, check=True, env=env)
         passed = check_report(report, goals)
     require(inputs(root) == before, "Inputs changed during verification. Retry.")

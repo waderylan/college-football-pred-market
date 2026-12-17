@@ -13,7 +13,7 @@ from satlab.models.baselines import MeanRegressor
 from satlab.models.catboost import FittedCatBoost, fit_catboost
 
 
-def _preprocess(X: FeatureMatrix) -> Preprocessing:
+def fit_preprocessing(X: FeatureMatrix) -> Preprocessing:
     values = X.numeric()
     missing = np.isnan(values)
     medians = tuple(
@@ -92,7 +92,9 @@ def fit_model(
         raise ContractError("empty_feature_columns", estimator)
     if estimator == "catboost":
         with threadpool_limits(limits=1):
-            return fit_catboost(X, targets, seed=seed, preprocessing=_preprocess(X))
+            return fit_catboost(
+                X, targets, seed=seed, preprocessing=fit_preprocessing(X)
+            )
     if binary:
         model = LogisticRegression(
             alpha=model_number(1 / C, "C"),
@@ -106,7 +108,7 @@ def fit_model(
         model = Ridge(alpha=alpha, solver="svd", random_state=seed)
 
     with threadpool_limits(limits=1):
-        preprocessing = _preprocess(X)
+        preprocessing = fit_preprocessing(X)
         try:
             model.fit(preprocessing.transform(X), targets)
         except (ValueError, FloatingPointError) as exc:

@@ -20,6 +20,17 @@ dependencies = [
 [project.scripts]
 satlab = "satlab.cli:main"
 
+[project.optional-dependencies]
+gpu = ["torch==2.9.1"]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu126", marker = "(sys_platform == 'win32' and platform_machine == 'AMD64') or (sys_platform == 'linux' and platform_machine == 'x86_64')" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
 [dependency-groups]
 dev = ["pytest", "ruff"]
 
