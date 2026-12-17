@@ -1,0 +1,18 @@
+version: 1
+experiment: demand
+variant: "001"
+domain: demand
+task: next_day_units
+minutes_before: 1440
+features: [history]
+models:
+  - {id: mean, estimator: mean}
+  - {id: ridge, estimator: ridge, alpha: 1.0}
+metric: mae
+baseline: mean
+windows:
+  - ["2025-02-03T00:00:00Z", "2025-02-10T00:00:00Z"]
+  - ["2025-02-10T00:00:00Z", "2025-02-17T00:00:00Z"]
+  - ["2025-02-17T00:00:00Z", "2025-02-24T00:00:00Z"]
+score_as_of: "2025-03-03T00:00:00Z"
+seed: 42

@@ -192,7 +192,7 @@ seed: 42
 - `test_inner_search_isolation` perturbs only outer evaluation targets. Chosen parameters and inner losses stay fixed. Outer losses move. Include a late inner label, a deterministic tie, and the default path for insufficient history.
 - `test_trial_recovery` interrupts one real fit with malformed data. Reopen the index from a second process. Verify failed attempt attribution, recovery on corrected input, persistence of earlier completed scores, and refusal to pair different label sets.
 
-- [ ] M08 Run the same platform on retail demand
+- [x] M08 Run the same platform on retail demand
 
 **Goal** Train a forecasting model with no football inputs or football imports. This is the acceptance test for platform reuse.
 

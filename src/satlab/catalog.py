@@ -7,11 +7,37 @@ from satlab.core.contracts import ContractError
 from satlab.core.features import build_features
 from satlab.core.store import canonical_json, read_snapshot, timestamp, write_snapshot
 
-_TASKS = {
+_CFB_TASKS = {
     "pregame_margin": ({"mae"}, {"mean", "ridge", "catboost"}),
     "pregame_win": ({"log_loss", "brier"}, {"prevalence", "logistic"}),
 }
 _LEARNED_PARAMETERS = {"ridge": "alpha", "logistic": "C"}
+
+
+def _cfb_components(task):
+    if task not in _CFB_TASKS:
+        raise ContractError("unknown_task", task)
+    from satlab.domains.cfb.decisions import HORIZONS, build_decisions
+    from satlab.domains.cfb.features import FEATURE_SPECS
+
+    return (
+        partial(build_decisions, task=task),
+        FEATURE_SPECS,
+        HORIZONS,
+        _CFB_TASKS[task],
+    )
+
+
+def _demand_components(task):
+    from satlab.domains.demand.decisions import HORIZON, TASK, build_decisions
+    from satlab.domains.demand.features import FEATURE_SPECS
+
+    if task != TASK:
+        raise ContractError("unknown_task", task)
+    return build_decisions, FEATURE_SPECS, (HORIZON,), ({"mae"}, {"mean", "ridge"})
+
+
+_DOMAINS = {"cfb": _cfb_components, "demand": _demand_components}
 
 
 def run_config(home: Path, path: Path, snapshot_id: str) -> dict:
@@ -30,6 +56,17 @@ def run_config(home: Path, path: Path, snapshot_id: str) -> dict:
         feature_registry=registry,
         estimator_factory=fit_model,
     )
+
+
+def demo_demand(home: Path, seed: int) -> dict:
+    from satlab.domains.demand.source import generate_snapshot
+
+    config = Path(__file__).resolve().parents[2] / "configs" / "demand.yaml"
+    snapshot = generate_snapshot(home, seed=seed)
+    return {
+        "snapshot_id": snapshot.snapshot_id,
+        **run_config(home, config, snapshot.snapshot_id),
+    }
 
 
 def study_config(home: Path, path: Path, snapshot_id: str) -> dict:
@@ -60,17 +97,14 @@ def study_config(home: Path, path: Path, snapshot_id: str) -> dict:
 
 
 def _bind_experiment(config: ExperimentConfig):
-    if config.domain != "cfb":
+    loader = _DOMAINS.get(config.domain)
+    if loader is None:
         raise ContractError("unknown_domain", config.domain)
-    if config.task not in _TASKS:
-        raise ContractError("unknown_task", config.task)
+    dataset_builder, registry, horizons, policies = loader(config.task)
 
-    from satlab.domains.cfb.decisions import HORIZONS, build_decisions
-    from satlab.domains.cfb.features import FEATURE_SPECS
-
-    if config.minutes_before not in HORIZONS:
+    if config.minutes_before not in horizons:
         raise ContractError("invalid_horizon", "minutes_before")
-    allowed_metrics, allowed_estimators = _TASKS[config.task]
+    allowed_metrics, allowed_estimators = policies
     for metric in (config.metric, *config.diagnostics):
         if metric not in allowed_metrics:
             raise ContractError("incompatible_metric", metric)
@@ -83,12 +117,12 @@ def _bind_experiment(config: ExperimentConfig):
     columns = set()
     seen_features = set()
     for name in config.features:
-        if name not in FEATURE_SPECS:
+        if name not in registry:
             raise ContractError("unknown_feature", name)
         if name in seen_features:
             raise ContractError("duplicate_feature", name)
         seen_features.add(name)
-        columns.update(FEATURE_SPECS[name].outputs)
+        columns.update(registry[name].outputs)
 
     seen_models = set()
     for model in config.models:
@@ -117,7 +151,7 @@ def _bind_experiment(config: ExperimentConfig):
             raise ContractError("invalid_model_columns", model.id)
     if config.baseline not in seen_models:
         raise ContractError("unknown_baseline", config.baseline)
-    return partial(build_decisions, task=config.task), FEATURE_SPECS
+    return dataset_builder, registry
 
 
 def materialize_task_features(
@@ -136,6 +170,7 @@ def materialize_task_features(
         names,
         registry=FEATURE_SPECS,
         cache_home=home,
+        domain="cfb",
     )
     return {
         "snapshot_id": snapshot_id,

@@ -407,6 +407,7 @@ def build_features(
     cache_home: Path | None = None,
     parameters: Mapping | None = None,
     implementation_hash: str | None = None,
+    domain: str | None = None,
 ) -> dict:
     """Evaluate trusted callbacks on projected data, or reuse a checked partition."""
     requested = sorted({key_string(name, "feature") for name in names})
@@ -417,6 +418,7 @@ def build_features(
     groups = {f"{spec.name}.{label}" for spec in specs for label in spec.inputs.facts}
     descriptor = {
         "schema_version": FEATURE_SCHEMA_VERSION,
+        "domain": key_string(domain, "domain") if domain is not None else None,
         "source_snapshot": snapshot.snapshot_id,
         "requested": requested,
         "specs": definitions,

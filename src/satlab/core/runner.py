@@ -287,6 +287,7 @@ def _run_prepared(
         config.features,
         registry=feature_registry,
         cache_home=home,
+        domain=config.domain,
     )
     feature_rows = {row["row_id"]: row["values"] for row in features["rows"]}
     folds = build_folds(decisions, labels, config.fold_windows(), config.score_as_of)
