@@ -1,3 +1,4 @@
+import re
 from copy import deepcopy
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -118,6 +119,26 @@ def test_live_replay_dashboard(tmp_path):
     game, packet = _fixture()
     journal = Journal(tmp_path, "review")
     with journal.writer() as writer:
+        writer.record(
+            Packet("example-book", "early", ANCHOR, ANCHOR, provenance="synthetic"),
+            [
+                Event(
+                    "book",
+                    "contract-a",
+                    {"status": "open", "asks": [{"price": "0.61"}]},
+                    game_id=game.game_id,
+                    contract_id="contract-a",
+                )
+            ],
+        )
+        (sparse,) = espn.parse_scoreboard(
+            {"events": [game_rows()[1]]},
+            espn.scoreboard_requests(SLATE)[0],
+        )
+        writer.record(
+            Packet("espn", "listing", ANCHOR, ANCHOR, provenance="synthetic"),
+            [espn.game_event(sparse)],
+        )
         history = _write(writer, game, packet, 1)
         scored = deepcopy(packet)
         competition = scored["header"]["competitions"][0]
@@ -152,7 +173,7 @@ def test_live_replay_dashboard(tmp_path):
             ],
         )
     manifest = seal(tmp_path, "review")
-    assert manifest["counts"]["events"] == 5
+    assert manifest["counts"]["events"] == 7
     app = lab.DemoLab(tmp_path)
     with lab.serve(app, 0) as server:
         worker = Thread(target=server.serve_forever, daemon=True)
@@ -174,10 +195,17 @@ def test_live_replay_dashboard(tmp_path):
                     expect(page.locator("#replayPlays")).not_to_contain_text(
                         "Touchdown"
                     )
-                    expect(page.locator("#replayPrice")).to_contain_text(
-                        "No usable price"
+                    expect(page.locator("#replayPrice")).to_contain_text("Ask 0.61")
+                    seek = page.get_by_role("slider", name="Seek through observations")
+                    expect(seek).to_have_attribute(
+                        "aria-valuetext", re.compile("Observation 1 of 5")
                     )
-                    page.locator("#replayCursor").fill("4")
+                    box = seek.bounding_box()
+                    y = box["y"] + box["height"] / 2
+                    page.mouse.move(box["x"] + 8, y)
+                    page.mouse.down()
+                    page.mouse.move(box["x"] + box["width"] - 7, y, steps=15)
+                    page.mouse.up()
                     expect(page.locator("#replayScore")).to_contain_text(
                         "Example School 1 7"
                     )
@@ -190,11 +218,14 @@ def test_live_replay_dashboard(tmp_path):
                     expect(page.locator("#replayPlays")).not_to_contain_text(
                         "Touchdown"
                     )
-                    expect(page.locator("#replayPrice")).to_contain_text(
-                        "No usable price"
-                    )
+                    expect(page.locator("#replayPrice")).to_contain_text("Ask 0.61")
                     assert page.evaluate(
                         "document.documentElement.scrollWidth <= innerWidth"
+                    )
+                    page.locator("#replayGame").select_option(sparse.game_id)
+                    expect(seek).to_be_disabled()
+                    expect(page.locator("#replaySeekPosition")).to_contain_text(
+                        "Only one observation"
                     )
                     page.close()
         finally:

@@ -304,3 +304,6 @@ article td:first-child,article th:first-child { text-align:left }
   #currentModel { margin-top:4px }
   #currentModel p { font-size:12px }
 }
+#games #replayCursor { cursor:grab; padding:0; border:0; accent-color:#205dd7; }
+#games #replayCursor:active { cursor:grabbing; }
+#games #replayCursor:disabled { cursor:default; }

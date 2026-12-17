@@ -177,7 +177,7 @@ def main() -> int:
     for name in ("status", "stop"):
         recording_actions.add_parser(name).add_argument("--id", required=True)
     record_demo = recording_actions.add_parser("demo")
-    record_demo.add_argument("--scenario", choices=["saturday"], default="saturday")
+    record_demo.add_argument("--scenario", choices=["saturday", "replay"], default="saturday")
     record_demo.add_argument("--id", default="demo01")
     record_seal = recording_actions.add_parser("seal")
     record_seal.add_argument("--id", required=True)
@@ -235,7 +235,7 @@ def main() -> int:
                     slate
                 )
             elif args.record_action == "demo":
-                result = capture_demo(home, args.id)
+                result = capture_demo(home, args.id, scenario=args.scenario)
             elif args.record_action == "seal":
                 from satlab.core.sealing import seal
 

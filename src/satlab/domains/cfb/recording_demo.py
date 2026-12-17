@@ -1,6 +1,7 @@
 """Deterministic invented football packets for the recorder and loopback demo."""
 
 import json
+from copy import deepcopy
 from datetime import UTC, date, datetime, timedelta
 
 from satlab.core.recording import Recorder, Settings, recording_id
@@ -113,7 +114,34 @@ def play_packet(game, *, text="Rush for 6 yards", complete=True, omit=False):
     }
 
 
-def demo(home, key, *, hold=False, wait=None):
+def _scoring_packet(packet):
+    updated = deepcopy(packet)
+    competition = updated["header"]["competitions"][0]
+    competition["competitors"][0]["score"] = "7"
+    competition["status"]["displayClock"] = "14:28"
+    plays = updated["drives"]["current"]["plays"]
+    prior = plays[-1]
+    play = deepcopy(prior)
+    play.update(
+        id=prior["id"] + "2",
+        sequenceNumber="2",
+        text="69-yard touchdown pass",
+        type={"text": "Passing Touchdown"},
+        clock={"displayValue": "14:28"},
+        start=deepcopy(prior["end"]),
+        homeScore=7,
+        scoringPlay=True,
+        statYardage=69,
+    )
+    play["end"].update(yardLine=100, yardsToEndzone=0, down=0, distance=0)
+    plays.append(play)
+    updated["situation"].update(
+        down=0, distance=0, yardLine=100, yardsToEndzone=0, lastPlay={"id": play["id"]}
+    )
+    return updated
+
+
+def demo(home, key, *, hold=False, wait=None, scenario=SCENARIO):
     from satlab.domains.cfb import espn
     from satlab.markets.feeds.kalshi import parse_book
     from satlab.markets.matching import match_market
@@ -121,12 +149,14 @@ def demo(home, key, *, hold=False, wait=None):
     key = recording_id(key)
     clock = iter(ANCHOR + timedelta(seconds=i) for i in range(300))
     recorder = Recorder(home, key, Settings(retain_espn=True), now=lambda: next(clock))
-    manifest = {"scenario": SCENARIO, "date": SLATE.isoformat(), "version": 3}
+    if scenario not in (SCENARIO, "replay"):
+        raise ValueError("Unknown recording demo")
+    manifest = {"scenario": scenario, "date": SLATE.isoformat(), "version": 3}
     existing = recorder.journal.status()
     if existing["state"] == "stopped":
         with recorder.journal.writer(manifest):
             pass
-        return recorder.journal.status() | {"scenario": SCENARIO}
+        return recorder.journal.status() | {"scenario": scenario}
     groups = []
     game_rows_by_id = {game["id"]: game for game in game_rows()}
     with recorder.journal.writer(manifest) as writer:
@@ -218,6 +248,20 @@ def demo(home, key, *, hold=False, wait=None):
                 cursor={"history": {first.game_id: cursor}},
                 provenance="synthetic",
             )
+            if scenario == "replay":
+                payload = _scoring_packet(payload)
+                items, cursor = espn.summary_events(
+                    espn.parse_summary(payload, first), cursor
+                )
+                recorder._commit(
+                    writer,
+                    "demo-touchdown",
+                    json.dumps(payload).encode(),
+                    recorder.now(),
+                    items,
+                    cursor={"history": {first.game_id: cursor}},
+                    provenance="synthetic",
+                )
             recorder._commit(
                 writer,
                 "demo-market-gap",
@@ -230,4 +274,4 @@ def demo(home, key, *, hold=False, wait=None):
         if hold and wait:
             while not writer.should_stop():
                 wait(0.2)
-    return recorder.journal.status() | {"scenario": SCENARIO}
+    return recorder.journal.status() | {"scenario": scenario}

@@ -132,6 +132,8 @@ From the repository root use `python -B .agents/skills/next-milestone/scripts/mi
 
 **Local operation** Set `SATLAB_HOME` to the same base used by the dashboard. Run `uv run --locked satlab record seal --id demo01`, then verify the returned snapshot with `uv run --locked satlab replay verify --recording demo01 --snapshot DIGEST`. Open **Games → Replay** and select that recording. **Archive** still opens downloaded historical games. An as-recorded view may have no forecast until the original inference was recorded and became visible. A What if view only scores with a compatible fit and context.
 
+To try seeking, record `uv run --locked satlab record demo --scenario replay --id seek-demo` and seal `seek-demo`. Select **Example School 2 at Example School 1** in Replay. Drag from the opening score to the touchdown and back. Games with only a schedule observation show why seeking is unavailable.
+
 ## Phase 4 — Simulate decisions and fills
 
 - [ ] M04 Simulate strategies against delayed, finite books

@@ -67,7 +67,15 @@ class FootballReplay:
                     {"seq": prefix, "known_at": ready.isoformat(), "kind": "forecast"}
                 )
         frames.sort(key=lambda row: (timestamp(row["known_at"], "frame"), row["seq"]))
-        return frames
+        first_view = next(
+            (
+                i
+                for i, row in enumerate(frames)
+                if row["kind"] in ("game", "game_state")
+            ),
+            len(frames),
+        )
+        return frames[first_view:]
 
     def view(self, game, seq, *, mode="recorded", model=None, at=None):
         if mode not in ("recorded", "what_if"):

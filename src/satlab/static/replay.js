@@ -10,17 +10,19 @@ window.mountRecordingReplay = function(root) {
     '<option value="10">10×</option><option value="60">60×</option></select></label>' +
     '<label>Forecast<select id="replayMode"><option value="recorded">As recorded</option>' +
     '<option value="what_if">What if</option></select></label><label id="replayModels" hidden>Model<select id="replayModel"></select></label></div>' +
-    '<label>Seek through observations<input id="replayCursor" type="range" min="0" value="0"></label>' +
+    '<label>Seek through observations<input id="replayCursor" type="range" min="0" step="1" value="0" aria-describedby="replaySeekPosition"></label>' +
+    '<p id="replaySeekPosition"></p>' +
     '<div class="row"><strong id="replayScore"></strong><span id="replayClock"></span><span id="replayTime"></span></div>' +
     '<p id="replayForecast"></p><p id="replayPrice"></p><div id="replayField"></div>' +
     '<div id="replayTrend" aria-label="Forecast and observed price history"></div>' +
     '<ul id="replayPlays"></ul></div></section>';
   const $ = id => root.querySelector("#" + id);
   let sessions = [], frames = [], index = 0, generation = 0, timer, playing = false;
+  let seekTimer, pendingView;
   const visited = new Map();
-  async function fetchJSON(path, args = {}) {
+  async function fetchJSON(path, args = {}, signal) {
     const query = new URLSearchParams(args);
-    const response = await fetch("/api/replay/" + path + "?" + query);
+    const response = await fetch("/api/replay/" + path + "?" + query, {signal});
     const value = await response.json();
     if (!response.ok) throw new Error(value.error || "Replay request failed");
     return value;
@@ -36,6 +38,17 @@ window.mountRecordingReplay = function(root) {
     playing = false;
     $("replayRun").textContent = "Play";
     clearTimeout(timer);
+  }
+  function cancelSeek() {
+    clearTimeout(seekTimer);
+    pendingView?.abort();
+    generation++;
+  }
+  function showPosition(position) {
+    const text = frames.length === 1 ? "Only one observation was recorded for this game." :
+      "Observation "+(position+1)+" of "+frames.length+" · "+frames[position].known_at.slice(11,19)+" UTC";
+    $("replaySeekPosition").textContent = text;
+    $("replayCursor").setAttribute("aria-valuetext",text);
   }
   function display(data) {
     const s = data.state;
@@ -112,12 +125,15 @@ window.mountRecordingReplay = function(root) {
   }
   async function seek(next) {
     if (!frames.length) return;
+    cancelSeek();
     index=Math.min(frames.length-1,Math.max(0,next));
     $("replayCursor").value=String(index);
-    const ticket=++generation;
+    showPosition(index);
+    const ticket=generation;
+    pendingView = new AbortController();
     try {
       const data=await fetchJSON("view",{...scope(),game:$("replayGame").value,seq:frames[index].seq,
-        mode:$("replayMode").value,model:$("replayModel").value,at:frames[index].known_at});
+        mode:$("replayMode").value,model:$("replayModel").value,at:frames[index].known_at},pendingView.signal);
       if (ticket!==generation || !root.isConnected) return;
       $("replayStatus").textContent="";
       display(data);
@@ -142,10 +158,18 @@ window.mountRecordingReplay = function(root) {
   };
   $("replayPrev").onclick=()=>step(-1);
   $("replayNext").onclick=()=>step(1);
-  $("replayCursor").oninput=event=>{stop();seek(Number(event.target.value));};
+  $("replayCursor").oninput=event=>{
+    stop();
+    cancelSeek();
+    const target=Number(event.target.value);
+    showPosition(target);
+    $("replayStatus").textContent="Seeking…";
+    seekTimer=setTimeout(()=>seek(target),80);
+  };
+  $("replayCursor").onchange=event=>{stop();seek(Number(event.target.value));};
   $("replayMode").onchange=$("replayModel").onchange=()=>{stop();visited.clear();seek(index);};
   $("replayRecording").onchange=async()=>{
-    stop(); frames=[]; visited.clear(); index=0;
+    stop(); cancelSeek(); frames=[]; visited.clear(); index=0;
     const ticket=++generation;
     $("replayControls").hidden=true;
     select($("replayGame"),"Choose a game",[]);
@@ -157,7 +181,7 @@ window.mountRecordingReplay = function(root) {
     } catch(e) { if(ticket===generation) $("replayStatus").textContent=e.message; }
   };
   $("replayGame").onchange=async()=>{
-    stop(); frames=[]; visited.clear(); index=0;
+    stop(); cancelSeek(); frames=[]; visited.clear(); index=0;
     const ticket=++generation;
     $("replayControls").hidden=true;
     if (!$("replayGame").value) return;
@@ -166,7 +190,9 @@ window.mountRecordingReplay = function(root) {
       if(ticket!==generation) return;
       frames=data.frames;
       $("replayCursor").max=String(Math.max(0,frames.length-1));
+      for (const id of ["replayCursor","replayRun","replayPrev","replayNext"]) $(id).disabled=frames.length<2;
       $("replayControls").hidden=!frames.length;
+      if (!frames.length) $("replayStatus").textContent="No seekable observations for this game.";
       seek(0);
     } catch(e) {if(ticket===generation) $("replayStatus").textContent=e.message;}
   };
