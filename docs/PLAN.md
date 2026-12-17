@@ -30,7 +30,7 @@ Milestone count = 12
 
 ## Phase 1 — Establish trustworthy inputs
 
-- [ ] M01 Run a real baseline from the command line
+- [x] M01 Run a real baseline from the command line
 
 **Goal** From an empty workspace, load a small regression dataset, learn a prediction on earlier rows, and score later rows. No football code required.
 
