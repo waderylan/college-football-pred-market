@@ -185,25 +185,10 @@ def materialize_cfb_folds(home: Path, snapshot_id: str, path: Path) -> dict:
     from satlab.core.splits import build_folds
     from satlab.domains.cfb.decisions import build_decisions
 
-    try:
-        configuration = json.loads(path.read_text(encoding="utf-8-sig"))
-    except OSError as exc:
-        raise ContractError("read_failed", "windows", 4) from exc
-    except (UnicodeError, ValueError) as exc:
-        raise ContractError("invalid_json", "windows") from exc
-    if not isinstance(configuration, dict) or not isinstance(
-        configuration.get("windows"), list
-    ):
-        raise ContractError("invalid_windows", "windows")
-    minutes = configuration.get("minutes", 90)
-    if type(minutes) is not int:
-        raise ContractError("invalid_horizon", "minutes")
-    score_as_of = timestamp(configuration.get("score_as_of"), "score_as_of")
+    minutes, score_as_of, windows = _read_windows(path)
     snapshot = read_snapshot(home, snapshot_id)
     cohort = build_decisions(snapshot, minutes)
-    folds = build_folds(
-        cohort["decisions"], cohort["labels"], configuration["windows"], score_as_of
-    )
+    folds = build_folds(cohort["decisions"], cohort["labels"], windows, score_as_of)
     metadata = {
         "snapshot_id": snapshot.snapshot_id,
         "score_as_of": score_as_of,
@@ -214,7 +199,7 @@ def materialize_cfb_folds(home: Path, snapshot_id: str, path: Path) -> dict:
                 "start": timestamp(window["start"], "start"),
                 "end": timestamp(window["end"], "end"),
             }
-            for window in configuration["windows"]
+            for window in windows
         ],
         "provenance": snapshot.manifest["provenance"],
     }
@@ -233,6 +218,42 @@ def materialize_cfb_folds(home: Path, snapshot_id: str, path: Path) -> dict:
         home, facts, parser_version="split.1", parent_ids=[snapshot_id]
     )
     return {"split_id": artifact.snapshot_id, **metadata, **folds}
+
+
+def simulate_cfb(
+    home: Path, snapshot_id: str, draws: int, seed: int, windows_path: Path | None
+) -> dict:
+    from satlab.domains.cfb.simulation_experiment import run_simulation
+
+    default = Path(__file__).resolve().parents[2] / "configs" / "windows.json"
+    minutes, score_as_of, windows = _read_windows(windows_path or default)
+    return run_simulation(
+        home,
+        read_snapshot(home, snapshot_id),
+        draws=draws,
+        seed=seed,
+        minutes=minutes,
+        windows=windows,
+        score_as_of=score_as_of,
+    )
+
+
+def _read_windows(path: Path):
+    try:
+        configuration = json.loads(path.read_text(encoding="utf-8-sig"))
+    except OSError as exc:
+        raise ContractError("read_failed", "windows", 4) from exc
+    except (UnicodeError, ValueError) as exc:
+        raise ContractError("invalid_json", "windows") from exc
+    if not isinstance(configuration, dict) or not isinstance(
+        configuration.get("windows"), list
+    ):
+        raise ContractError("invalid_windows", "windows")
+    minutes = configuration.get("minutes", 90)
+    if type(minutes) is not int:
+        raise ContractError("invalid_horizon", "minutes")
+    score_as_of = timestamp(configuration.get("score_as_of"), "score_as_of")
+    return minutes, score_as_of, configuration["windows"]
 
 
 def _fold_fact(source, key, when, payload):

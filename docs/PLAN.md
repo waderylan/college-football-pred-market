@@ -234,7 +234,7 @@ seed: 42
 
 ## Phase 4 — Use the platform for football research
 
-- [ ] M10 Compare possession models through joint score simulation
+- [x] M10 Compare possession models through joint score simulation
 
 **Goal** Fit two competing simulations to historical drives and derive consistent winner, margin and total forecasts. Answer D01 and D02 on the available cohort, including uncertainty.
 
@@ -242,10 +242,10 @@ seed: 42
 
 **Build**
 
-1. In `domains/cfb/drives.py` extend ingestion with possession team, starting field position, remaining game seconds, drive ID, terminal event, points scored by each side and duration. Split on game boundaries. Exclude incomplete drives with reasons. Use only completed previous games as of each fold. Keep terminal event and end state out of pre-drive features.
+1. In `domains/cfb/drives.py` extend ingestion with possession team, starting field position, remaining game seconds, drive ID, terminal event, points scored by each side and duration. Split on game boundaries. Exclude incomplete drives with reasons. For the season fixture use one summary per possession in `plays.parquet` with the existing play fields plus `drive_id, possession_team_id, start_field_position, remaining_game_seconds, drive_duration_seconds, terminal_event, home_points, away_points, next_field_position, drive_complete`. Points are increments. Use only completed previous games as of each fold. Keep terminal event and end state out of pre-drive features.
 2. In `domains/cfb/simulation.py` fit a smoothed empirical baseline by field-position bin, then CatBoost multiclass using team ratings, starting position, score difference, period and time. Start with outcomes touchdown, field goal, empty possession, defensive score, safety and expiration. Sample conversion points and next position from matching training outcomes. Fall back from sparse bins to league counts with additive smoothing. Record every fallback.
-3. Benchmark fixed possessions per team estimated on training games against a conditional duration model using empirical positive durations by outcome, period and leading/trailing. Keep the scoring model and initial state constant for the pace comparison. Compare scoring variants separately at fixed pace. Advance the clock, enforce half boundaries, resolve possession changes, and cap at 200 possessions with an error. Use regulation labels derived from period 4, never an overtime final.
-4. Add `simulate --id ID --draws 1000 --seed 42` and a configuration that runs simulation on M05 folds. Emit paired home and away integer scores per draw, group and seed. Derive P(home leads), P(tied), P(away leads), distributions and CRPS from the same samples. Report binomial Monte Carlo standard error separately from uncertainty across games. Use 50,000 draws only for larger research runs when convergence warrants it.
+3. Estimate possessions per team on training games and allocate that many total drives per half. Possession changes can give the teams unequal counts. Benchmark this fixed pace against a conditional duration model using empirical positive durations by outcome, period and leading/trailing. Keep the scoring model and initial state constant for the pace comparison. Compare scoring variants separately at fixed pace. Advance the clock, enforce half boundaries, resolve possession changes, and cap at 200 possessions with an error. Use regulation labels derived from period 4, never an overtime final.
+4. Add `simulate --id ID --draws 1000 --seed 42` using the imported season snapshot and the M05 folds in `configs/windows.json`. Override with `--windows PATH`. Emit paired home and away integer scores per draw, group and seed. Derive P(home leads), P(tied), P(away leads), distributions and CRPS from the same samples. Report binomial Monte Carlo standard error separately from uncertainty across games. Use 50,000 draws only for larger research runs when convergence warrants it.
 
 **Verify**
 

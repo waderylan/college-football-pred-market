@@ -126,6 +126,11 @@ def main() -> int:
     compare = commands.add_parser("compare")
     compare.add_argument("run_a")
     compare.add_argument("run_b")
+    simulate = commands.add_parser("simulate")
+    simulate.add_argument("--id", required=True)
+    simulate.add_argument("--draws", type=int, default=1_000)
+    simulate.add_argument("--seed", type=int, default=42)
+    simulate.add_argument("--windows", type=Path)
     bundle = commands.add_parser("bundle")
     bundle_actions = bundle.add_subparsers(dest="bundle_action", required=True)
     bundle_export = bundle_actions.add_parser("export")
@@ -180,6 +185,10 @@ def main() -> int:
             from satlab.core.tracking import compare_runs
 
             result = compare_runs(home, args.run_a, args.run_b)
+        elif args.command == "simulate":
+            from satlab.catalog import simulate_cfb
+
+            result = simulate_cfb(home, args.id, args.draws, args.seed, args.windows)
         elif args.command == "bundle":
             from satlab.core.bundle import export_bundle, score_bundle
 

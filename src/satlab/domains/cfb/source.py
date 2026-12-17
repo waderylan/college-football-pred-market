@@ -14,6 +14,7 @@ import polars as pl
 
 from satlab.core.contracts import ContractError
 from satlab.core.store import canonical_json, key_string, timestamp, write_snapshot
+from satlab.domains.cfb.drives import DRIVE_FIELDS, build_drive_facts
 from satlab.domains.cfb.identity import ALIAS_FIELDS, AliasIndex
 
 SCHEDULE_SOURCE = "cfb.schedule"
@@ -32,7 +33,7 @@ PLAY_FIELDS = {
     "period",
     "wallclock",
 }
-PLAY_OPTIONAL = {
+PLAY_OPTIONAL = DRIVE_FIELDS | {
     "provider",
     "reverse_participants",
     "received_at",
@@ -521,11 +522,16 @@ def import_cfb(
         counts,
         delay,
     )
+    drive_facts, drive_exclusions = build_drive_facts(
+        play_facts, outcome_facts, schedule_facts
+    )
     report_time = datetime(1970, 1, 1, tzinfo=UTC)
     report = {
         "exclusions": dict(counts),
         "reconstruction_delay_minutes": delay_minutes,
     }
+    if drive_exclusions:
+        report["drive_exclusions"] = drive_exclusions
     report_fact = {
         "source": IMPORT_SOURCE,
         "key": "summary",
@@ -538,7 +544,7 @@ def import_cfb(
     }
     snapshot = write_snapshot(
         home,
-        [*schedule_facts, *outcome_facts, *play_facts, report_fact],
+        [*schedule_facts, *outcome_facts, *play_facts, *drive_facts, report_fact],
         parser_version=PARSER_VERSION,
     )
     return {

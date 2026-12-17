@@ -62,6 +62,77 @@ def hand_worked():
     return [primary, mixed, conflict]
 
 
+def _scoring_slots(points):
+    # Full-game totals from the original fixture are preserved. Spread each
+    # team's scoring possessions throughout its twelve opportunities.
+    for touchdowns in range(points // 7, -1, -1):
+        remainder = points - 7 * touchdowns
+        if remainder % 3 == 0:
+            scores = [7] * touchdowns + [3] * (remainder // 3)
+            slots = [0, 2, 4, 6, 8, 10, 1, 3, 7, 9]
+            return dict(zip(slots[: len(scores)], scores, strict=True))
+    raise ValueError(f"Unrepresentable regulation score: {points}")
+
+
+def _season_drives(template, kickoff, week):
+    home, away = template["homeTeamId"], template["awayTeamId"]
+    defensive_marks = week % 4 == 0 and home == "11"
+    scoring = {
+        home: _scoring_slots(
+            template["homeFinalScore"] - (2 if defensive_marks else 0)
+        ),
+        away: _scoring_slots(
+            template["awayFinalScore"] - (7 if defensive_marks else 0)
+        ),
+    }
+    counts = dict.fromkeys((home, away), 0)
+    duration_pattern = [50, 105, 140, 195, 220, 190]
+    fields = [15 + (13 * i + int(home) + 3 * week) % 65 for i in range(24)]
+    drives, remaining = [], 3600
+    for index, position in enumerate(fields):
+        owner = home if (index + (index >= 12)) % 2 == 0 else away
+        points = scoring[owner].get(counts[owner], 0)
+        counts[owner] += 1
+        defense = {11: 2, 23: 7}.get(index, 0) if defensive_marks else 0
+        period = index // 6 + 1
+        duration = duration_pattern[(index + week + period) % 6]
+        terminal_event = (
+            "safety"
+            if defense == 2
+            else "defensive_score"
+            if defense == 7
+            else "touchdown"
+            if points == 7
+            else "field_goal"
+            if points == 3
+            else "expiration"
+            if index in (11, 23)
+            else "empty"
+        )
+        drives.append(
+            {
+                **template,
+                "game_play_number": index + 1,
+                "period": period,
+                "wallclock": timestamp(
+                    kickoff + timedelta(minutes=(index + 1) * 160 / 24)
+                ),
+                "drive_id": f"d{index + 1:02}",
+                "possession_team_id": owner,
+                "start_field_position": position,
+                "remaining_game_seconds": remaining,
+                "drive_duration_seconds": duration,
+                "terminal_event": terminal_event,
+                "home_points": points if owner == home else defense,
+                "away_points": points if owner == away else defense,
+                "next_field_position": fields[index + 1] if index < 23 else 25,
+                "drive_complete": True,
+            }
+        )
+        remaining -= duration
+    return drives
+
+
 def season(weeks):
     games = []
     for week in range(weeks):
@@ -74,16 +145,16 @@ def season(weeks):
         for number, (home, away) in enumerate(fixtures, 1):
             home_score = 16 + 3 * (17 - int(home)) + (week % 3)
             away_score = 14 + 3 * (17 - int(away))
-            games.append(
-                game(
-                    f"week-{week + 1:02}-{number}",
-                    kickoff + timedelta(minutes=30 * (number - 1)),
-                    home,
-                    away,
-                    (home_score, away_score),
-                    neutral=week % 4 == 2 and number == 2,
-                )
+            start = kickoff + timedelta(minutes=30 * (number - 1))
+            schedule, outcome, plays = game(
+                f"week-{week + 1:02}-{number}",
+                start,
+                home,
+                away,
+                (home_score, away_score),
+                neutral=week % 4 == 2 and number == 2,
             )
+            games.append((schedule, outcome, _season_drives(plays[0], start, week)))
     return games
 
 
