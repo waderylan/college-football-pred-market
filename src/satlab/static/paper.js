@@ -10,7 +10,8 @@ window.SatlabPaper = async (pane, api) => {
   let recordings = [], models = [], job, request = 0;
 
   pane.innerHTML = `
-    <div class="headline"><h1>Paper trading</h1><strong>Simulated</strong></div>
+    <div class="headline"><h1>Paper trading</h1><strong>Simulated</strong>
+      <button type="button" id="paperExperiments" aria-expanded="false">Experiments</button></div>
     <section>
       <form id="paperForm">
         <div class="row filters">
@@ -37,13 +38,25 @@ window.SatlabPaper = async (pane, api) => {
       </form>
       <p id="paperStatus" role="status"></p>
     </section>
+    <div id="paperExperimentPanel" hidden></div>
     <section id="paperResult"></section>
     <section id="paperPortfolio" hidden></section>`;
 
   function preview() {
-    const max = Number(field("Size").value) * (1 + Number(field("Fee").value));
-    field("Preview").textContent = "Maximum cost at a $1 ask " + dollar(max) +
-      " · Delay " + field("Delay").value + "s · Minimum edge " +
+    const modelsPicked = [...pane.querySelectorAll('input[name="model"]:checked')].map(input => models[input.value]);
+    const reference = modelsPicked[0]?.preview;
+    const sameQuote = reference && modelsPicked.every(model => model.preview?.market_quote_id === reference.market_quote_id);
+    const fee = Number(field("Fee").value);
+    let label = "Recorded price preview unavailable";
+    if (sameQuote) {
+      const ask = Number(reference.market_ask);
+      const chance = Math.min(...modelsPicked.map(model => reference.market_side === "home"
+        ? Number(model.preview.probability) : 1 - Number(model.preview.probability)));
+      const edge = (chance - ask - fee) * 100;
+      label = "Sample ask " + dollar(ask) + " · Fee " + dollar(fee) + " per unit · Estimated edge " +
+        edge.toFixed(1) + " points · Maximum cost at this ask " + dollar((ask + fee) * Number(field("Size").value));
+    }
+    field("Preview").textContent = label + " · Delay " + field("Delay").value + "s · Minimum edge " +
       (Number(field("Edge").value) * 100).toFixed(1) + " points";
   }
 
@@ -146,6 +159,7 @@ window.SatlabPaper = async (pane, api) => {
         <span>${escape(model.task)} · ${escape(model.training_period)} · Inputs ${escape(model.inputs)}</span>
       </label>`).join("");
       field("Start").disabled = !models.length || Boolean(job);
+      preview();
     } catch (error) {
       if (choice === request) field("Status").textContent = error.message;
     }
@@ -161,20 +175,31 @@ window.SatlabPaper = async (pane, api) => {
     if (status.result) show(status.result);
   }
 
+  const selection = () => ({
+    base: base(),
+    recordings,
+    models: [...pane.querySelectorAll('input[name="model"]:checked')].map(input => models[input.value].digest),
+    execution: {fee: field("Fee").value, threshold: field("Edge").value,
+      size: Number(field("Size").value), game_cap: Number(field("Size").value),
+      starting_cash: field("Budget").value, latency_seconds: Number(field("Delay").value)}
+  });
+  const experiments = window.SatlabExperiments(field("ExperimentPanel"), api, selection);
+  field("Experiments").addEventListener("click", () => {
+    const panel = field("ExperimentPanel");
+    panel.hidden = !panel.hidden;
+    field("Experiments").setAttribute("aria-expanded", String(!panel.hidden));
+    if (!panel.hidden) experiments.recordings();
+  });
   field("Recording").addEventListener("change", choose);
   field("Form").addEventListener("input", preview);
+  field("Form").addEventListener("input", experiments.invalidate);
   field("Form").addEventListener("submit", async event => {
     event.preventDefault();
     if (job) return;
-    const selected = [...pane.querySelectorAll('input[name="model"]:checked')].map(input => models[input.value].digest);
+    const selected = selection();
     const config = {
-      models: selected, fee_basis: "hypothetical",
-      execution: {
-        strategy: field("Strategy").value, fee: field("Fee").value, threshold: field("Edge").value,
-        size: Number(field("Size").value), game_cap: Number(field("Size").value),
-        starting_cash: field("Budget").value,
-        latency_seconds: Number(field("Delay").value)
-      }
+      models: selected.models, fee_basis: "hypothetical",
+      execution: {...selected.execution, strategy: field("Strategy").value}
     };
     field("Start").disabled = true;
     try {

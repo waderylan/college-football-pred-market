@@ -15,8 +15,10 @@ PLAY = "8100000101"
 PAPER_MODEL = "fixture-winner-v1"
 
 
-def _paper_packets(recorder, writer, game, ticker, book, *, settle=False):
-    from satlab.core.journal import Event
+def _paper_packets(
+    recorder, writer, game, ticker, book, *, settle=False, comparison=False
+):
+    from satlab.core.journal import Event, Packet
     from satlab.core.store import canonical_json
     from satlab.domains.cfb.live_state import reduce_game
     from satlab.markets.feeds.kalshi import parse_book
@@ -51,22 +53,60 @@ def _paper_packets(recorder, writer, game, ticker, book, *, settle=False):
         "inputs": ["score", "clock"],
         "training_period": "Synthetic fixture",
     }
+    forecasts = [(game, body)]
+    if comparison:
+        other = next(
+            row
+            for row in events
+            if row["kind"] == "game" and row["game_id"] == "81000002"
+        )
+        alternate = body | {
+            "model_id": "Fixture winner alternate",
+            "model_digest": "fixture-winner-v2",
+            "probability": "0.64",
+        }
+        forecasts.extend(
+            [
+                (game, alternate),
+                (
+                    other["game_id"],
+                    body
+                    | {
+                        "snap_id": None,
+                        "state_seq": other["seq"],
+                        "horizon": "pregame",
+                    },
+                ),
+                (
+                    other["game_id"],
+                    alternate
+                    | {
+                        "snap_id": None,
+                        "state_seq": other["seq"],
+                        "horizon": "pregame",
+                    },
+                ),
+            ]
+        )
     with sqlite3.connect(recorder.journal.path.with_name("forecasts.sqlite")) as db:
         db.execute("""CREATE TABLE IF NOT EXISTS forecasts (
                    key TEXT PRIMARY KEY, game_id TEXT NOT NULL, horizon TEXT NOT NULL,
                    model_id TEXT NOT NULL, probability REAL, decision_seq INTEGER NOT NULL,
                    body TEXT NOT NULL)""")
-        db.execute(
+        db.executemany(
             "INSERT OR IGNORE INTO forecasts VALUES(?,?,?,?,?,?,?)",
-            (
-                PAPER_MODEL,
-                game,
-                "presnap",
-                body["model_id"],
-                0.66,
-                body["decision_seq"],
-                canonical_json(body),
-            ),
+            [
+                (
+                    f"{game_id}:{row['model_digest']}",
+                    game_id,
+                    row["horizon"],
+                    row["model_id"],
+                    float(row["probability"]),
+                    row["decision_seq"],
+                    canonical_json(row),
+                )
+                for game_id, row in forecasts
+            ],
         )
     recorder.now()
     offer("3")
@@ -111,6 +151,24 @@ def _paper_packets(recorder, writer, game, ticker, book, *, settle=False):
             source="kalshi",
             provenance="synthetic",
         )
+        if comparison:
+            at = ANCHOR + timedelta(hours=3)
+            writer.record(
+                Packet("espn", "paper-unquoted-final", at, at, provenance="synthetic"),
+                [
+                    Event(
+                        "game_state",
+                        other["game_id"],
+                        other["payload"]
+                        | {
+                            "lifecycle": "final",
+                            "home_score": 14,
+                            "away_score": 28,
+                        },
+                        game_id=other["game_id"],
+                    ),
+                ],
+            )
 
 
 def game_rows():
@@ -250,7 +308,7 @@ def demo(home, key, *, hold=False, wait=None, scenario=SCENARIO):
     key = recording_id(key)
     clock = iter(ANCHOR + timedelta(seconds=i) for i in range(300))
     recorder = Recorder(home, key, Settings(retain_espn=True), now=lambda: next(clock))
-    if scenario not in (SCENARIO, "replay", "paper", "portfolio"):
+    if scenario not in (SCENARIO, "replay", "paper", "portfolio", "experiment"):
         raise ValueError("Unknown recording demo")
     manifest = {"scenario": scenario, "date": SLATE.isoformat(), "version": 3}
     existing = recorder.journal.status()
@@ -349,14 +407,15 @@ def demo(home, key, *, hold=False, wait=None, scenario=SCENARIO):
                 cursor={"history": {first.game_id: cursor}},
                 provenance="synthetic",
             )
-            if scenario in {"paper", "portfolio"}:
+            if scenario in {"paper", "portfolio", "experiment"}:
                 _paper_packets(
                     recorder,
                     writer,
                     first.game_id,
                     ticker,
                     book,
-                    settle=scenario == "portfolio",
+                    settle=scenario != "paper",
+                    comparison=scenario == "experiment",
                 )
             if scenario == "replay":
                 payload = _scoring_packet(payload)

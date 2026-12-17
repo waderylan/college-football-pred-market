@@ -179,7 +179,7 @@ def main() -> int:
     record_demo = recording_actions.add_parser("demo")
     record_demo.add_argument(
         "--scenario",
-        choices=["saturday", "replay", "paper", "portfolio"],
+        choices=["saturday", "replay", "paper", "portfolio", "experiment"],
         default="saturday",
     )
     record_demo.add_argument("--id", default="demo01")
@@ -204,6 +204,10 @@ def main() -> int:
     paper_account.add_argument("--through-seq", type=int)
     paper_account.add_argument("--game")
     paper_account.add_argument("--export", type=Path)
+    paper_experiment = paper_actions.add_parser("experiment")
+    paper_experiment.add_argument("--config", type=Path, required=True)
+    paper_verify = paper_actions.add_parser("verify")
+    paper_verify.add_argument("--run", required=True)
     live = commands.add_parser("live")
     live_actions = live.add_subparsers(dest="live_action", required=True)
     inspect = live_actions.add_parser("inspect")
@@ -270,6 +274,15 @@ def main() -> int:
                 if args.export:
                     with args.export.open("x", encoding="utf-8") as target:
                         target.write(canonical_json(result) + "\n")
+            elif args.paper_action == "experiment":
+                from satlab.domains.cfb.paper_experiment import experiment
+                from satlab.domains.cfb.paper_replay import read_config
+
+                result = experiment(home, read_config(args.config))
+            elif args.paper_action == "verify":
+                from satlab.domains.cfb.paper_experiment import verify
+
+                result = verify(home, args.run)
             else:
                 from satlab.domains.cfb.paper_replay import read_config, run
 

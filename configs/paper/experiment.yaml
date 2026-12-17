@@ -1,0 +1,15 @@
+snapshots:
+  - recording: demo01
+    snapshot: 4201b883e42c71e800ef4568b3354ceed0fc665f42b62f36dc614a7ddad485b6
+models: [fixture-winner-v1, fixture-winner-v2]
+policies:
+  - strategy: fixed_edge
+    starting_cash: "10"
+  - strategy: no_action
+    starting_cash: "10"
+split:
+  development_games: []
+  test_start: "2026-01-01T00:00:00Z"
+  test_end: "2026-01-02T00:00:00Z"
+metrics: [brier, log_loss]
+seed: 42

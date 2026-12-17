@@ -186,7 +186,7 @@ To try seeking, record `uv run --locked satlab record demo --scenario replay --i
 
 ## Phase 6 — Compare experiments
 
-- [ ] M06 Run a reproducible comparison
+- [x] M06 Run a reproducible comparison
 
 **Goal** Pick recordings, forecasts and policies, preview the number of runs, and compare results on the same observations.
 
@@ -200,6 +200,8 @@ To try seeking, record `uv run --locked satlab record demo --scenario replay --i
 4. Paper trading → Experiments shows a step-by-step form, compatible model cards and policy summaries. Preview coverage and run count. Show results with explicit **Simulated** status. Plot P&L by time, compare forecast quality separately, and offer drill-down to a fill, no-fill or excluded observation. Save the configuration, metrics and explainable tables locally. Use `paper experiment --config PATH` and `paper verify --run ID`, with a reproducible demo config that starts from the M01 recording.
 
 **Verify** Use `tests/acceptance/test_live_m06.py`. Start from a fresh temporary home, run each prior demo command and compare independent CLI and browser views of the same experiment.
+
+**Local operation** In a fresh `SATLAB_HOME` run `satlab record demo --scenario experiment --id demo01`, then `satlab record seal --id demo01`. Run `satlab paper experiment --config configs/paper/experiment.yaml` and pass the returned ID to `satlab paper verify --run ID`. Prefix each command with `uv run --locked`. The example compares two fixture models and two strategies. The browser accepts the sealed recording and model choices under **Paper trading**, then dates and policies under **Experiments**. Re-submit the same inputs to resume completed variants after cancellation.
 
 - `test_live_experiment_alignment` Compare two model-policy pairs across identical input boundaries. Reject games split across training and testing. Keep unquoted games in forecast metrics and never count them as fills.
 - `test_live_experiment_sensitivity` The worked $1.23 case fills at the short delay and expires at a longer delay after all offers pass. Vary fees and prove forecast scores stay equal. Do not pool independent accounts.

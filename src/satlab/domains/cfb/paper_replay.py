@@ -72,30 +72,101 @@ def read_config(path):
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
+def market_support(events, rows):
+    """Use the recorded midpoint only when both displayed sides are current."""
+    matches, books, statuses = {}, {}, {}
+    events = iter(sorted(events, key=lambda event: (event["known_at"], event["seq"])))
+    event = next(events, None)
+    for row in sorted(rows, key=lambda row: (row["at"], row["row_id"])):
+        while event and event["known_at"] <= row["at"]:
+            key = event["source"], event["contract_id"]
+            kind, body = event["kind"], event["payload"]
+            if kind == "market_match":
+                matches[key] = None if event["tombstone"] else event
+                books.pop(key, None)
+            elif kind == "book":
+                books[key] = None if event["tombstone"] else event
+            elif kind == "market_status":
+                statuses[key] = "closed" if event["tombstone"] else body["status"]
+                if statuses[key] != "open":
+                    books.pop(key, None)
+            event = next(events, None)
+        at = timestamp(row["at"], "market reference")
+        row["market_probability"] = None
+        row["market_quote_id"] = None
+        row["market_ask"] = None
+        row["market_side"] = None
+        for key, matched in sorted(matches.items()):
+            if (
+                matched is None
+                or matched["game_id"] != row["group_id"]
+                or statuses.get(key, "open") != "open"
+            ):
+                continue
+            book = books.get(key)
+            if not book or book["payload"].get("status") != "open":
+                continue
+            source = book["event_at"] or book["published_at"]
+            if source is None or any(
+                not timedelta(0)
+                <= at - timestamp(value, "quote clock")
+                <= timedelta(seconds=5)
+                for value in (source, book["received_at"])
+            ):
+                continue
+            levels = book["payload"].get("yes", book["payload"])
+            bids, asks = levels.get("bids"), levels.get("asks")
+            if not asks:
+                continue
+            row["market_quote_id"] = book["seq"]
+            row["market_ask"] = asks[0]["price"]
+            row["market_side"] = matched["payload"]["side"]
+            if bids:
+                middle = (Decimal(bids[0]["price"]) + Decimal(asks[0]["price"])) / 2
+                row["market_probability"] = float(
+                    middle if matched["payload"]["side"] == "home" else 1 - middle
+                )
+                break
+
+
 def model_cards(data):
-    return list(
+    cards = {
+        row["model_digest"]: {
+            "digest": row["model_digest"],
+            "name": row["model_id"],
+            "task": "Winner",
+            "horizons": sorted(
+                {
+                    forecast["horizon"]
+                    for forecast in data["forecasts"]
+                    if forecast.get("model_digest") == row["model_digest"]
+                }
+            ),
+            "training_period": row.get("training_period")
+            or ", ".join(map(str, row.get("train_seasons") or []))
+            or "Unavailable in recorded forecast",
+            "inputs": row.get("inputs") or row.get("features") or row.get("horizon"),
+        }
+        for row in data["forecasts"]
+        if row.get("model_digest") and row.get("model_id")
+    }
+    visible_by_seq = {event["seq"]: event["known_at"] for event in data["events"]}
+    rows = [
         {
-            row["model_digest"]: {
-                "digest": row["model_digest"],
-                "name": row["model_id"],
-                "task": "Winner",
-                "horizons": sorted(
-                    {
-                        forecast["horizon"]
-                        for forecast in data["forecasts"]
-                        if forecast.get("model_digest") == row["model_digest"]
-                    }
-                ),
-                "training_period": row.get("training_period")
-                or "Unavailable in recorded forecast",
-                "inputs": row.get("inputs")
-                or row.get("features")
-                or row.get("horizon"),
-            }
-            for row in data["forecasts"]
-            if row.get("model_digest") and row.get("model_id")
-        }.values()
-    )
+            "row_id": f"{row['model_digest']}:{row['decision_seq']}",
+            "model": row["model_digest"],
+            "group_id": row["game_id"],
+            "at": max(row["produced_at"], visible_by_seq[row["decision_seq"]]),
+            "probability": row["probability"],
+        }
+        for row in data["forecasts"]
+        if row.get("model_digest") in cards and row.get("probability") is not None
+    ]
+    market_support(data["events"], rows)
+    for row in sorted(rows, key=lambda row: (row["at"], row["row_id"])):
+        if row["market_ask"] is not None:
+            cards[row["model"]]["preview"] = row
+    return list(cards.values())
 
 
 def _quote(event, status):
@@ -142,7 +213,10 @@ def _prediction_groups(data, models, game):
     seq_times = {event["seq"]: event["known_at"] for event in data["events"]}
     for key, group in groups.items():
         at = max(
-            max(row["produced_at"], seq_times[row["decision_seq"]])
+            max(
+                row.get("decision_ready_at", row["produced_at"]),
+                seq_times[row["decision_seq"]],
+            )
             for row in group.values()
         )
         yield at, 2, str(key), list(group.values())

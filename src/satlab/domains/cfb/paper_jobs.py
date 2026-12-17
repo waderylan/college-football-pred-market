@@ -21,6 +21,12 @@ class PaperJobs:
         if set(spec) != {"recording", "snapshot", "config"}:
             raise ValueError("Select a sealed recording and simulation settings")
         pins = config_spec(spec["config"])
+        return self._queue(self._work, spec, pins)
+
+    def start_experiment(self, spec):
+        return self._queue(self._experiment, spec, None)
+
+    def _queue(self, worker, spec, pins):
         cancel = Event()
         key = uuid4().hex
         with self.lock:
@@ -32,8 +38,21 @@ class PaperJobs:
                 {"status": "running", "pins": pins, "simulated": True},
                 cancel,
             )
-        Thread(target=self._work, args=(key, spec, pins, cancel), daemon=True).start()
+        Thread(target=worker, args=(key, spec, pins, cancel), daemon=True).start()
         return {"job": key}
+
+    def _experiment(self, key, spec, _pins, cancel):
+        import duckdb
+
+        from satlab.domains.cfb.paper_experiment import experiment
+
+        try:
+            result = experiment(self.home, spec, cancel=cancel, paced=True)
+            status = {"status": result["status"], "result": result}
+        except (OSError, ValueError, KeyError, duckdb.Error) as error:
+            status = {"status": "failed", "error": str(error)}
+        with self.lock:
+            self.jobs[key][0].update(status)
 
     def _work(self, key, spec, pins, cancel):
         try:

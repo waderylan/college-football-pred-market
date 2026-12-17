@@ -34,6 +34,7 @@ ASSETS = {
     "recording.js": "text/javascript",
     "replay.js": "text/javascript",
     "paper.js": "text/javascript",
+    "experiments.js": "text/javascript",
 }
 
 
@@ -479,6 +480,8 @@ def serve(lab, port):
                     "/api/recordings/stop",
                     "/api/paper/start",
                     "/api/paper/stop",
+                    "/api/paper/experiment/preview",
+                    "/api/paper/experiment/start",
                 ) or not secrets.compare_digest(
                     self.headers.get("X-Lab-Token", ""), lab.token
                 ):
@@ -496,6 +499,12 @@ def serve(lab, port):
                     return self._json(paper.start(spec), 202)
                 if path == "/api/paper/stop" and spec.keys() == {"job"}:
                     return self._json(paper.stop(spec["job"]))
+                if path == "/api/paper/experiment/preview":
+                    from satlab.domains.cfb.paper_experiment import inspect
+
+                    return self._json(inspect(lab.recordings.base, spec))
+                if path == "/api/paper/experiment/start":
+                    return self._json(paper.start_experiment(spec), 202)
                 if path.startswith("/api/paper/"):
                     raise ValueError("Invalid simulation command")
                 if path == "/api/recordings/start" and not spec:

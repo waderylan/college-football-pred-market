@@ -92,6 +92,7 @@ class Executor:
                     or state.get("period") not in (1, 2, 3, 4)
                     or state.get("snap_id") != order["snap_id"]
                     or state.get("state_seq") != order["state_seq"]
+                    or state.get("digest") != order["state_digest"]
                 )
             ):
                 self._close(order, "game_state_changed")
@@ -149,6 +150,8 @@ class Executor:
             ):
                 continue
             order["fill_quote_id"] = quote["quote_id"]
+            order["fill_quote_source_at"] = quote["source_at"]
+            order["fill_quote_received_at"] = quote["received_at"]
             if (
                 price > order["limit_price"]
                 or order["probability"]
@@ -300,7 +303,13 @@ class Executor:
             row["reason"] = reason or "no_fresh_quote"
             return row
         ask = probability(quote["ask"], "ask")
-        row.update(probability=p, limit_price=ask, decision_quote_id=quote["quote_id"])
+        row.update(
+            probability=p,
+            limit_price=ask,
+            decision_quote_id=quote["quote_id"],
+            decision_quote_source_at=quote["source_at"],
+            decision_quote_received_at=quote["received_at"],
+        )
         if p <= ask + self.config.fee + self.config.threshold:
             row["reason"] = "insufficient_edge"
             return row
