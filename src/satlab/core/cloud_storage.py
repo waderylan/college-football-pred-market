@@ -86,3 +86,17 @@ class GoogleStorage:
             f"?uploadType=media&name={quote(key, safe='')}&ifGenerationMatch={generation}"
         )
         return int(json.loads(self._request(url, data=body))["generation"])
+
+    def delete(self, key):
+        url = f"https://storage.googleapis.com/storage/v1/b/{self.bucket}/o/{quote(key, safe='')}"
+        request = Request(
+            url,
+            method="DELETE",
+            headers={"Authorization": "Bearer " + self._credentials()},
+        )
+        try:
+            with urlopen(request, timeout=30):
+                pass
+        except HTTPError as exc:
+            if exc.code != 404:
+                raise ValueError(f"Cloud Storage returned HTTP {exc.code}") from exc

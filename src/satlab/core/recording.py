@@ -49,6 +49,8 @@ class Settings:
     market_mappings: tuple[dict, ...] = ()
     team_crosswalk: dict | None = None
     market_tolerance_minutes: int = 30
+    # Stop this long after every tracked game is final, even with markets on.
+    stop_after_final_minutes: int | None = None
 
     @classmethod
     def load(cls, path):
@@ -78,6 +80,10 @@ class Settings:
             ("response_bytes", 1024, 16_777_216),
             ("disk_bytes", 1024, 10_737_418_240),
             ("market_tolerance_minutes", 0, 180),
+        ) + (
+            (("stop_after_final_minutes", 0, 240),)
+            if self.stop_after_final_minutes is not None
+            else ()
         ):
             value = getattr(self, field)
             if type(value) is not int or not lo <= value <= hi:
@@ -287,6 +293,7 @@ class Recorder:
         histories = {}
         final_polls = {}
         lifecycle = {}
+        finished_at = None
         cycles = 0
         status = self.journal.status()
         self._disk_bytes = status.get("bytes", 0)
@@ -385,15 +392,25 @@ class Recorder:
                     break
                 if max_cycles is not None and cycles >= max_cycles:
                     break
-                if (
+                finished = (
                     listed.keys() == descriptors.keys()
                     and games
-                    and not (self.settings.kalshi or self.settings.polymarket)
                     and all(
                         lifecycle.get(key, game.lifecycle) in ("postponed", "cancelled")
                         or final_polls.get(key, 0) >= 2
                         for key, game in games.items()
                         if not self.settings.game_ids or key in self.settings.game_ids
+                    )
+                )
+                markets = self.settings.kalshi or self.settings.polymarket
+                linger = self.settings.stop_after_final_minutes
+                if finished and finished_at is None:
+                    finished_at = self.now()
+                if finished and (
+                    not markets
+                    or (
+                        linger is not None
+                        and self.now() - finished_at >= timedelta(minutes=linger)
                     )
                 ):
                     break

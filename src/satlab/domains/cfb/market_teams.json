@@ -1,0 +1,2979 @@
+{
+ "verified_on": "2026-09-19",
+ "sources": [
+  "https://external-api.kalshi.com/trade-api/v2/structured_targets"
+ ],
+ "origin": "sportswatch market_agent/providers/sports_teams.json (ncaa_football rows)",
+ "teams": [
+  {
+   "name": "Western Carolina Catamounts",
+   "kalshi_name": "Western Carolina",
+   "kalshi_id": "022430ef-be23-4e30-9b55-1e8a57c8f2e2",
+   "aliases": [
+    "WCU",
+    "Western Carolina",
+    "Western Carolina Catamounts"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Cincinnati Bearcats",
+   "kalshi_name": "Cincinnati",
+   "kalshi_id": "03b992e9-aa9a-461d-b54b-0ae4034a0190",
+   "aliases": [
+    "CIN",
+    "Cincinnati",
+    "Cincinnati Bearcats"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Delaware Fightin' Blue Hens",
+   "kalshi_name": "Delaware",
+   "kalshi_id": "05d451fc-a4f0-431f-bcf2-b73ac234ab47",
+   "aliases": [
+    "DEL",
+    "Delaware",
+    "Delaware Fightin' Blue Hens"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Iowa State Cyclones",
+   "kalshi_name": "Iowa St.",
+   "kalshi_id": "060a7218-e96c-4c89-ad3d-468987226942",
+   "aliases": [
+    "ISU",
+    "Iowa St.",
+    "Iowa State",
+    "Iowa State Cyclones"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Houston Christian Huskies",
+   "kalshi_name": "Houston Christian",
+   "kalshi_id": "0853d791-ca34-45fd-8ca7-02be5b2b9e47",
+   "aliases": [
+    "HCU",
+    "Houston Christian",
+    "Houston Christian Huskies"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Towson Tigers",
+   "kalshi_name": "Towson",
+   "kalshi_id": "08b9851e-b11a-4d1b-9be1-d7a745369b36",
+   "aliases": [
+    "TOWS",
+    "Towson",
+    "Towson Tigers"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "New Mexico Lobos",
+   "kalshi_name": "New Mexico",
+   "kalshi_id": "090e67b0-1460-4922-91f9-7f442b2eb856",
+   "aliases": [
+    "New Mexico",
+    "New Mexico Lobos",
+    "UNM"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Texas Longhorns",
+   "kalshi_name": "Texas",
+   "kalshi_id": "095a3e5e-8e99-45b3-8a05-40996a7f5bfe",
+   "aliases": [
+    "TEX",
+    "Texas",
+    "Texas Longhorns"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Charleston Southern Buccaneers",
+   "kalshi_name": "Charleston Southern",
+   "kalshi_id": "09c4de81-5187-42d0-b559-593874942123",
+   "aliases": [
+    "CHSO",
+    "Charleston Southern",
+    "Charleston Southern Buccaneers"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Marshall Thundering Herd",
+   "kalshi_name": "Marshall",
+   "kalshi_id": "0ac8aab5-3706-481a-a85c-7bc2f33606f7",
+   "aliases": [
+    "MRSH",
+    "Marshall",
+    "Marshall Thundering Herd"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Louisiana-Monroe Warhawks",
+   "kalshi_name": "Louisiana-Monroe",
+   "kalshi_id": "0ac94a1a-15e0-4201-991e-af57de732f98",
+   "aliases": [
+    "Louisiana-Monroe",
+    "Louisiana-Monroe Warhawks",
+    "ULM"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Virginia Cavaliers",
+   "kalshi_name": "Virginia",
+   "kalshi_id": "0bf6c190-3556-4ad9-90f2-942a596cd45d",
+   "aliases": [
+    "UVA",
+    "Virginia",
+    "Virginia Cavaliers"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Hawai'i Rainbow Warriors",
+   "kalshi_name": "Hawai'i",
+   "kalshi_id": "0c1080fa-b69c-48d6-b161-5694029980e8",
+   "aliases": [
+    "HAW",
+    "Hawai'i",
+    "Hawai'i Rainbow Warriors"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "South Dakota State Jackrabbits",
+   "kalshi_name": "South Dakota St.",
+   "kalshi_id": "0d1df751-249f-4240-8bb9-c4011b4ed780",
+   "aliases": [
+    "SDST",
+    "South Dakota St.",
+    "South Dakota State",
+    "South Dakota State Jackrabbits"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Florida State Seminoles",
+   "kalshi_name": "Florida St.",
+   "kalshi_id": "0e8ff0a5-43fa-4350-a45e-0998851bdaaa",
+   "aliases": [
+    "FSU",
+    "Florida St.",
+    "Florida State",
+    "Florida State Seminoles"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Oregon State Beavers",
+   "kalshi_name": "Oregon St.",
+   "kalshi_id": "0edfed6e-072f-4e43-829b-b20941a95b60",
+   "aliases": [
+    "ORST",
+    "Oregon St.",
+    "Oregon State",
+    "Oregon State Beavers"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Stetson Hatters",
+   "kalshi_name": "Stetson",
+   "kalshi_id": "10a492cd-2e14-4113-b6c9-28d80be0350f",
+   "aliases": [
+    "STET",
+    "Stetson",
+    "Stetson Hatters"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "UCF Knights",
+   "kalshi_name": "UCF",
+   "kalshi_id": "12f48f09-feae-4074-9ff1-2e5bae9c33fe",
+   "aliases": [
+    "UCF",
+    "UCF Knights"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Arkansas State Red Wolves",
+   "kalshi_name": "Arkansas St.",
+   "kalshi_id": "1535c6e0-9f19-413c-940e-7212d0f834fa",
+   "aliases": [
+    "ARST",
+    "Arkansas St.",
+    "Arkansas State",
+    "Arkansas State Red Wolves"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "McNeese Cowboys",
+   "kalshi_name": "McNeese",
+   "kalshi_id": "15544177-f899-4360-bd72-9091a2f6b7b2",
+   "aliases": [
+    "MCNS",
+    "McNeese",
+    "McNeese Cowboys"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Air Force Falcons",
+   "kalshi_name": "Air Force",
+   "kalshi_id": "155a71bd-966e-4fc1-89bc-a6e3a07c328b",
+   "aliases": [
+    "AFA",
+    "Air Force",
+    "Air Force Falcons"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "BYU Cougars",
+   "kalshi_name": "BYU",
+   "kalshi_id": "155b8f85-a763-46c9-a6d2-82dfea5a7cdc",
+   "aliases": [
+    "BYU",
+    "BYU Cougars"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Washington Huskies",
+   "kalshi_name": "Washington",
+   "kalshi_id": "15f75603-cb42-4000-8110-af3c069e7c1d",
+   "aliases": [
+    "WASH",
+    "Washington",
+    "Washington Huskies"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Eastern Illinois Panthers",
+   "kalshi_name": "Eastern Illinois",
+   "kalshi_id": "162dbdff-e1c7-42a2-b974-c5d68068de76",
+   "aliases": [
+    "EIU",
+    "Eastern Illinois",
+    "Eastern Illinois Panthers"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Dartmouth Big Green",
+   "kalshi_name": "Dartmouth",
+   "kalshi_id": "17805422-0b3e-4771-a344-551b91a76d8a",
+   "aliases": [
+    "DART",
+    "Dartmouth",
+    "Dartmouth Big Green"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Pittsburgh Panthers",
+   "kalshi_name": "Pittsburgh",
+   "kalshi_id": "17b70f39-2dd0-4497-a8f2-d68baff1abc2",
+   "aliases": [
+    "PITT",
+    "Pittsburgh",
+    "Pittsburgh Panthers"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Nicholls State Colonels",
+   "kalshi_name": "Nicholls St.",
+   "kalshi_id": "1814c50e-be48-4b01-90e5-13a68e333b06",
+   "aliases": [
+    "NICH",
+    "Nicholls St.",
+    "Nicholls State",
+    "Nicholls State Colonels"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Bucknell Bison",
+   "kalshi_name": "Bucknell",
+   "kalshi_id": "184dec31-5e24-4390-9361-a135d3c97bf5",
+   "aliases": [
+    "BUCK",
+    "Bucknell",
+    "Bucknell Bison"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "The Citadel Bulldogs",
+   "kalshi_name": "The Citadel",
+   "kalshi_id": "19ba63dd-6a61-40d0-bf07-79ebb018188d",
+   "aliases": [
+    "CIT",
+    "The Citadel",
+    "The Citadel Bulldogs"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Oklahoma Sooners",
+   "kalshi_name": "Oklahoma",
+   "kalshi_id": "19e65a21-93aa-44d9-be82-9078509fcc6a",
+   "aliases": [
+    "OKLA",
+    "Oklahoma",
+    "Oklahoma Sooners"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Portland State Vikings",
+   "kalshi_name": "Portland St.",
+   "kalshi_id": "1b8f516c-beb9-47e4-b651-7e989eda7d3b",
+   "aliases": [
+    "PRST",
+    "Portland St.",
+    "Portland State",
+    "Portland State Vikings"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "North Dakota Fighting Hawks",
+   "kalshi_name": "North Dakota",
+   "kalshi_id": "1d26f5cd-dcf9-48a6-85fa-d453edaf2efa",
+   "aliases": [
+    "North Dakota",
+    "North Dakota Fighting Hawks",
+    "UND"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Iowa Hawkeyes",
+   "kalshi_name": "Iowa",
+   "kalshi_id": "1d27c970-07a1-4176-8eb0-b91bef710549",
+   "aliases": [
+    "IOWA",
+    "Iowa",
+    "Iowa Hawkeyes"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Mercer Bears",
+   "kalshi_name": "Mercer",
+   "kalshi_id": "1d33ea52-cb53-4eae-9a17-f350d9db084a",
+   "aliases": [
+    "MER",
+    "Mercer",
+    "Mercer Bears"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Kentucky Wildcats",
+   "kalshi_name": "Kentucky",
+   "kalshi_id": "1db5f6a2-6127-4b66-830a-10f5d8af4211",
+   "aliases": [
+    "Kentucky",
+    "Kentucky Wildcats",
+    "UK"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Stephen F. Austin Lumberjacks",
+   "kalshi_name": "Stephen F. Austin",
+   "kalshi_id": "1dd4fdd9-268f-446e-be5d-83dab0e0c7f4",
+   "aliases": [
+    "SFA",
+    "Stephen F. Austin",
+    "Stephen F. Austin Lumberjacks"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Navy Midshipmen",
+   "kalshi_name": "Navy",
+   "kalshi_id": "1efc4e06-89bd-45ed-a580-5667af36aa02",
+   "aliases": [
+    "NAVY",
+    "Navy",
+    "Navy Midshipmen"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Stonehill Skyhawks",
+   "kalshi_name": "Stonehill",
+   "kalshi_id": "1f4751c3-4393-4093-a859-da71ca90953f",
+   "aliases": [
+    "STNH",
+    "Stonehill",
+    "Stonehill Skyhawks"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Bryant Bulldogs",
+   "kalshi_name": "Bryant",
+   "kalshi_id": "2007a77a-364c-479c-9ba2-445e07585545",
+   "aliases": [
+    "BRY",
+    "Bryant",
+    "Bryant Bulldogs"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "San Diego Toreros",
+   "kalshi_name": "San Diego",
+   "kalshi_id": "20136afb-05f1-4d23-b7d6-df85d3315836",
+   "aliases": [
+    "San Diego",
+    "San Diego Toreros",
+    "USD"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Eastern Washington Eagles",
+   "kalshi_name": "Eastern Washington",
+   "kalshi_id": "2046b24a-dc89-49bc-8f54-7b26e5d0b8ec",
+   "aliases": [
+    "EWU",
+    "Eastern Washington",
+    "Eastern Washington Eagles"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Southern University Jaguars",
+   "kalshi_name": "Southern University",
+   "kalshi_id": "2139a836-8327-4e44-8741-01265f098614",
+   "aliases": [
+    "SOU",
+    "Southern University",
+    "Southern University Jaguars"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Northern Arizona Lumberjacks",
+   "kalshi_name": "Northern Arizona",
+   "kalshi_id": "23b7bfb4-d82a-4b3d-9a7e-34f3ec7a7658",
+   "aliases": [
+    "NAU",
+    "Northern Arizona",
+    "Northern Arizona Lumberjacks"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Sacred Heart Pioneers",
+   "kalshi_name": "Sacred Heart",
+   "kalshi_id": "24779e22-4fa7-41de-9588-0a98e7d3758b",
+   "aliases": [
+    "SHU",
+    "Sacred Heart",
+    "Sacred Heart Pioneers"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Michigan Wolverines",
+   "kalshi_name": "Michigan",
+   "kalshi_id": "24f587ff-0cd0-42ed-b232-f3850407fc0a",
+   "aliases": [
+    "MICH",
+    "Michigan",
+    "Michigan Wolverines"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Wagner Seahawks",
+   "kalshi_name": "Wagner",
+   "kalshi_id": "251f080f-22ed-4e5d-9126-8a11e1910b3a",
+   "aliases": [
+    "WAG",
+    "Wagner",
+    "Wagner Seahawks"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "University at Albany Great Danes",
+   "kalshi_name": "University at Albany",
+   "kalshi_id": "26f09c01-3307-4cc6-bb6e-c988f2a10ca6",
+   "aliases": [
+    "ALBY",
+    "University at Albany",
+    "University at Albany Great Danes"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Western Illinois Leathernecks",
+   "kalshi_name": "Western Illinois",
+   "kalshi_id": "27abd1c3-e02d-4d8f-941f-e313898a69ec",
+   "aliases": [
+    "WIU",
+    "Western Illinois",
+    "Western Illinois Leathernecks"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Kennesaw State Owls",
+   "kalshi_name": "Kennesaw St.",
+   "kalshi_id": "292dc322-c3f9-46d8-919c-d72a097bf829",
+   "aliases": [
+    "KENN",
+    "Kennesaw St.",
+    "Kennesaw State",
+    "Kennesaw State Owls"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Penn State Nittany Lions",
+   "kalshi_name": "Penn St.",
+   "kalshi_id": "2a063f95-6320-451a-8175-1d85c9198790",
+   "aliases": [
+    "PSU",
+    "Penn St.",
+    "Penn State",
+    "Penn State Nittany Lions"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "UAB Blazers",
+   "kalshi_name": "UAB",
+   "kalshi_id": "2a8cd997-4354-46a3-b625-92ea82fb9ba0",
+   "aliases": [
+    "UAB",
+    "UAB Blazers"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Missouri Tigers",
+   "kalshi_name": "Missouri",
+   "kalshi_id": "2d4b8148-d11d-44f4-9284-61da616770cc",
+   "aliases": [
+    "MIZZ",
+    "Missouri",
+    "Missouri Tigers"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Western Kentucky Hilltoppers",
+   "kalshi_name": "Western Kentucky",
+   "kalshi_id": "2eafddaf-140c-4c46-9a18-3a8a9d671964",
+   "aliases": [
+    "WKU",
+    "Western Kentucky",
+    "Western Kentucky Hilltoppers"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Florida A&M Rattlers",
+   "kalshi_name": "Florida A&M",
+   "kalshi_id": "2ed60796-495c-4cfe-831c-7ab0cd3140fc",
+   "aliases": [
+    "FAMU",
+    "Florida A&M",
+    "Florida A&M Rattlers"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Memphis Tigers",
+   "kalshi_name": "Memphis",
+   "kalshi_id": "32c6235b-341c-4d7b-bf83-fddd09cfaf89",
+   "aliases": [
+    "MEM",
+    "Memphis",
+    "Memphis Tigers"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "South Carolina State Bulldogs",
+   "kalshi_name": "South Carolina St.",
+   "kalshi_id": "32f24615-7c92-4575-aaa7-8d366d71a3c6",
+   "aliases": [
+    "SCST",
+    "South Carolina St.",
+    "South Carolina State",
+    "South Carolina State Bulldogs"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Florida Gators",
+   "kalshi_name": "Florida",
+   "kalshi_id": "339366c5-6d28-41f6-a37e-31fc6ff60c3b",
+   "aliases": [
+    "FLA",
+    "Florida",
+    "Florida Gators"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Morgan State Bears",
+   "kalshi_name": "Morgan St.",
+   "kalshi_id": "33e2ba83-e5e7-4f0c-8a5b-ae3823f69513",
+   "aliases": [
+    "MORG",
+    "Morgan St.",
+    "Morgan State",
+    "Morgan State Bears"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "UNLV Rebels",
+   "kalshi_name": "UNLV",
+   "kalshi_id": "35ce7734-dbbd-4c4e-985c-992d4d6b5a61",
+   "aliases": [
+    "UNLV",
+    "UNLV Rebels"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Colorado State Rams",
+   "kalshi_name": "Colorado St.",
+   "kalshi_id": "378b4aa7-e3e3-401b-af77-e9355a4e6c87",
+   "aliases": [
+    "CSU",
+    "Colorado St.",
+    "Colorado State",
+    "Colorado State Rams"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Northern Illinois Huskies",
+   "kalshi_name": "Northern Illinois",
+   "kalshi_id": "38123493-b5f5-4965-bb5e-9d74d90eb229",
+   "aliases": [
+    "NIU",
+    "Northern Illinois",
+    "Northern Illinois Huskies"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Lafayette Leopards",
+   "kalshi_name": "Lafayette",
+   "kalshi_id": "383b2845-e118-43da-a0e8-974ad343b8e2",
+   "aliases": [
+    "LAF",
+    "Lafayette",
+    "Lafayette Leopards"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Lindenwood Lions",
+   "kalshi_name": "Lindenwood",
+   "kalshi_id": "38a403d2-b8a3-4fa0-bd88-e3632715d8a1",
+   "aliases": [
+    "LINW",
+    "Lindenwood",
+    "Lindenwood Lions"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "South Florida Bulls",
+   "kalshi_name": "South Florida",
+   "kalshi_id": "39bbb91b-8351-4c69-be69-4c08206c6884",
+   "aliases": [
+    "South Florida",
+    "South Florida Bulls",
+    "USF"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Sacramento State Hornets",
+   "kalshi_name": "Sacramento St.",
+   "kalshi_id": "3a527168-1048-4cb3-ae17-13a86efde559",
+   "aliases": [
+    "SAC",
+    "Sacramento St.",
+    "Sacramento State",
+    "Sacramento State Hornets"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "North Dakota State Bison",
+   "kalshi_name": "North Dakota St.",
+   "kalshi_id": "3ae8d24d-bfdf-472b-b2e8-d45088e15391",
+   "aliases": [
+    "NDSU",
+    "North Dakota St.",
+    "North Dakota State",
+    "North Dakota State Bison"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Southern Miss Golden Eagles",
+   "kalshi_name": "Southern Miss",
+   "kalshi_id": "3b2e88fe-6639-4e45-a75d-751c75b64f5f",
+   "aliases": [
+    "Southern Miss",
+    "Southern Miss Golden Eagles",
+    "USM"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "West Georgia Wolves",
+   "kalshi_name": "West Georgia",
+   "kalshi_id": "3c51e13b-4cfc-4d04-9bb0-004b197b6f70",
+   "aliases": [
+    "UWGA",
+    "West Georgia",
+    "West Georgia Wolves"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Arkansas-Pine Bluff Golden Lions",
+   "kalshi_name": "Arkansas-Pine Bluff",
+   "kalshi_id": "3e9712a5-b6e6-4a8c-80ef-a73f20aaf631",
+   "aliases": [
+    "ARPB",
+    "Arkansas-Pine Bluff",
+    "Arkansas-Pine Bluff Golden Lions"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "William & Mary Tribe",
+   "kalshi_name": "William & Mary",
+   "kalshi_id": "3fbc70e3-7139-46f2-bab5-4118da465aaf",
+   "aliases": [
+    "WM",
+    "William & Mary",
+    "William & Mary Tribe"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Arizona State Sun Devils",
+   "kalshi_name": "Arizona St.",
+   "kalshi_id": "40870436-059a-4dc3-8d34-d21afe96d326",
+   "aliases": [
+    "ASU",
+    "Arizona St.",
+    "Arizona State",
+    "Arizona State Sun Devils"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "USC Trojans",
+   "kalshi_name": "USC",
+   "kalshi_id": "40d8752b-143f-4cec-b54c-f6b47a2ac164",
+   "aliases": [
+    "USC",
+    "USC Trojans"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "East Carolina Pirates",
+   "kalshi_name": "East Carolina",
+   "kalshi_id": "41b7f8fa-a692-46a3-b216-653e7800ca53",
+   "aliases": [
+    "ECU",
+    "East Carolina",
+    "East Carolina Pirates"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "West Florida Argonauts",
+   "kalshi_name": "West Florida",
+   "kalshi_id": "421fb37a-2cf7-4b76-b0d5-100925a52520",
+   "aliases": [
+    "UWFL",
+    "West Florida",
+    "West Florida Argonauts"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Morehead State Eagles",
+   "kalshi_name": "Morehead St.",
+   "kalshi_id": "43eba189-c3db-47f6-9afd-3c6ff9bed001",
+   "aliases": [
+    "MORE",
+    "Morehead St.",
+    "Morehead State",
+    "Morehead State Eagles"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Duquesne Dukes",
+   "kalshi_name": "Duquesne",
+   "kalshi_id": "443007f0-5854-4aee-94bd-f7c5b97739d2",
+   "aliases": [
+    "DUQ",
+    "Duquesne",
+    "Duquesne Dukes"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Elon Phoenix",
+   "kalshi_name": "Elon",
+   "kalshi_id": "448415cd-5adf-46d9-a896-ad784c1c318b",
+   "aliases": [
+    "ELON",
+    "Elon",
+    "Elon Phoenix"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Harvard Crimson",
+   "kalshi_name": "Harvard",
+   "kalshi_id": "458892c7-5011-4170-b953-6baa0e7eddcd",
+   "aliases": [
+    "HARV",
+    "Harvard",
+    "Harvard Crimson"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Prairie View A&M Panthers",
+   "kalshi_name": "Prairie View A&M",
+   "kalshi_id": "45c13c2b-38fd-4ea8-b382-fb54069c2ecb",
+   "aliases": [
+    "PV",
+    "Prairie View A&M",
+    "Prairie View A&M Panthers"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Maryland Terrapins",
+   "kalshi_name": "Maryland",
+   "kalshi_id": "47bd6fd0-2ab9-448b-b698-f0bb15c5f2cc",
+   "aliases": [
+    "MD",
+    "Maryland",
+    "Maryland Terrapins"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "UT Rio Grande Valley Vaqueros",
+   "kalshi_name": "UT Rio Grande Valley",
+   "kalshi_id": "48514282-2c62-4c7a-a8c5-d66d90c4e7e3",
+   "aliases": [
+    "UT Rio Grande Valley",
+    "UT Rio Grande Valley Vaqueros",
+    "UTRGV"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Sam Houston Bearkats",
+   "kalshi_name": "Sam Houston",
+   "kalshi_id": "49f26808-9595-45ec-946d-2aa58d67b782",
+   "aliases": [
+    "SHSU",
+    "Sam Houston",
+    "Sam Houston Bearkats"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Samford Bulldogs",
+   "kalshi_name": "Samford",
+   "kalshi_id": "4c159e73-9f81-4489-818e-a75b64a57cec",
+   "aliases": [
+    "SAM",
+    "Samford",
+    "Samford Bulldogs"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Arizona Wildcats",
+   "kalshi_name": "Arizona",
+   "kalshi_id": "4d04b3c4-de42-41ce-b7e0-a9ac9716ceb7",
+   "aliases": [
+    "ARIZ",
+    "Arizona",
+    "Arizona Wildcats"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Ohio Bobcats",
+   "kalshi_name": "Ohio",
+   "kalshi_id": "4d2f02d9-4a24-4357-b378-f2118861c5dc",
+   "aliases": [
+    "OHIO",
+    "Ohio",
+    "Ohio Bobcats"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Southern Illinois Salukis",
+   "kalshi_name": "Southern Illinois",
+   "kalshi_id": "4d4d88c2-4a32-4c4f-8816-36e56b6119b5",
+   "aliases": [
+    "SIU",
+    "Southern Illinois",
+    "Southern Illinois Salukis"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "UC Davis Aggies",
+   "kalshi_name": "UC Davis",
+   "kalshi_id": "4da5d3e8-73c3-4f6f-84dd-fa29d5a934e9",
+   "aliases": [
+    "UC Davis",
+    "UC Davis Aggies",
+    "UCD"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Boise State Broncos",
+   "kalshi_name": "Boise St.",
+   "kalshi_id": "4ee0688f-67c3-4450-b6b3-5907cd60bd9f",
+   "aliases": [
+    "BSU",
+    "Boise St.",
+    "Boise State",
+    "Boise State Broncos"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "St. Thomas Tommies",
+   "kalshi_name": "St. Thomas",
+   "kalshi_id": "4ee9a82b-0e34-4e13-a3c2-be77ddf34b22",
+   "aliases": [
+    "St. Thomas",
+    "St. Thomas Tommies",
+    "UST"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Wofford Terriers",
+   "kalshi_name": "Wofford",
+   "kalshi_id": "50e039e2-7981-4a71-9373-0d7a502909e4",
+   "aliases": [
+    "WOF",
+    "Wofford",
+    "Wofford Terriers"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "TCU Horned Frogs",
+   "kalshi_name": "TCU",
+   "kalshi_id": "539dc37b-f337-4167-8d2c-c06749172f8a",
+   "aliases": [
+    "TCU",
+    "TCU Horned Frogs"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Gardner-Webb Runnin' Bulldogs",
+   "kalshi_name": "Gardner-Webb",
+   "kalshi_id": "54475ae3-49ac-4491-937a-62184e3e6a9f",
+   "aliases": [
+    "Gardner-Webb",
+    "Gardner-Webb Runnin' Bulldogs",
+    "WEBB"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Nevada Wolf Pack",
+   "kalshi_name": "Nevada",
+   "kalshi_id": "547eaf27-448e-4498-ba41-9fb335f9e495",
+   "aliases": [
+    "NEV",
+    "Nevada",
+    "Nevada Wolf Pack"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "East Texas A&M Lions",
+   "kalshi_name": "East Texas A&M",
+   "kalshi_id": "569fde07-f267-4d17-9001-b6b323923850",
+   "aliases": [
+    "ETAM",
+    "East Texas A&M",
+    "East Texas A&M Lions"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Fordham Rams",
+   "kalshi_name": "Fordham",
+   "kalshi_id": "56f969a8-a2ef-42f7-bcd2-11d2abdb6bfb",
+   "aliases": [
+    "FOR",
+    "Fordham",
+    "Fordham Rams"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Illinois Fighting Illini",
+   "kalshi_name": "Illinois",
+   "kalshi_id": "572cdd0f-f91f-4f48-b047-94d9b508477e",
+   "aliases": [
+    "ILL",
+    "Illinois",
+    "Illinois Fighting Illini"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Virginia Tech Hokies",
+   "kalshi_name": "Virginia Tech",
+   "kalshi_id": "58435bc1-489d-4661-b211-5037c934b192",
+   "aliases": [
+    "VT",
+    "Virginia Tech",
+    "Virginia Tech Hokies"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Eastern Michigan Eagles",
+   "kalshi_name": "Eastern Michigan",
+   "kalshi_id": "586a7e29-a8b0-4fcd-9ccb-6b12df0162fe",
+   "aliases": [
+    "EMU",
+    "Eastern Michigan",
+    "Eastern Michigan Eagles"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "LIU Sharks",
+   "kalshi_name": "LIU",
+   "kalshi_id": "5a725ffa-d397-45bc-abbf-a39e989507d0",
+   "aliases": [
+    "LIU",
+    "LIU Sharks"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Southern Utah Thunderbirds",
+   "kalshi_name": "Southern Utah",
+   "kalshi_id": "5a758443-7736-44b0-b762-3ec0b3c280ab",
+   "aliases": [
+    "SUU",
+    "Southern Utah",
+    "Southern Utah Thunderbirds"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Mississippi State Bulldogs",
+   "kalshi_name": "Mississippi St.",
+   "kalshi_id": "5a7a1616-73ed-4516-a411-a051455ce3c0",
+   "aliases": [
+    "MSST",
+    "Mississippi St.",
+    "Mississippi State",
+    "Mississippi State Bulldogs"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Ball State Cardinals",
+   "kalshi_name": "Ball St.",
+   "kalshi_id": "5af0118b-3a61-45fd-9703-c167d20b8825",
+   "aliases": [
+    "BALL",
+    "Ball St.",
+    "Ball State",
+    "Ball State Cardinals"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Georgia Southern Eagles",
+   "kalshi_name": "Georgia Southern",
+   "kalshi_id": "5b72466d-848b-42b1-9154-03fd1aa5be07",
+   "aliases": [
+    "GASO",
+    "Georgia Southern",
+    "Georgia Southern Eagles"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "UTSA Roadrunners",
+   "kalshi_name": "UTSA",
+   "kalshi_id": "5c8ee0ed-a25e-4827-97cf-32467c77f904",
+   "aliases": [
+    "UTSA",
+    "UTSA Roadrunners"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Indiana Hoosiers",
+   "kalshi_name": "Indiana",
+   "kalshi_id": "5caeca01-c8a4-431d-bc5a-153c544cbe99",
+   "aliases": [
+    "IND",
+    "Indiana",
+    "Indiana Hoosiers"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Northern Colorado Bears",
+   "kalshi_name": "Northern Colorado",
+   "kalshi_id": "5cf5c1b6-7e16-400e-9213-98bebc49667c",
+   "aliases": [
+    "Northern Colorado",
+    "Northern Colorado Bears",
+    "UNCO"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Coastal Carolina Chanticleers",
+   "kalshi_name": "Coastal Carolina",
+   "kalshi_id": "5ee1b20c-932b-4033-9b9f-ea33d4331339",
+   "aliases": [
+    "CCAR",
+    "Coastal Carolina",
+    "Coastal Carolina Chanticleers"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Central Michigan Chippewas",
+   "kalshi_name": "Central Michigan",
+   "kalshi_id": "5f9eb380-c875-493a-8ec5-7b26e27a4f6e",
+   "aliases": [
+    "CMU",
+    "Central Michigan",
+    "Central Michigan Chippewas"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Delaware State Hornets",
+   "kalshi_name": "Delaware St.",
+   "kalshi_id": "629e0bb6-ec7d-4db6-956e-919dfdccd71e",
+   "aliases": [
+    "DSU",
+    "Delaware St.",
+    "Delaware State",
+    "Delaware State Hornets"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Austin Peay Governors",
+   "kalshi_name": "Austin Peay",
+   "kalshi_id": "62ed71ca-54e7-488b-aebe-87f5a7bdf93f",
+   "aliases": [
+    "Austin Peay",
+    "Austin Peay Governors",
+    "PEAY"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Tennessee Volunteers",
+   "kalshi_name": "Tennessee",
+   "kalshi_id": "633c9bdd-9b1c-4e68-ad6b-7e554209d7db",
+   "aliases": [
+    "TENN",
+    "Tennessee",
+    "Tennessee Volunteers"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Bowling Green Falcons",
+   "kalshi_name": "Bowling Green",
+   "kalshi_id": "63512fa9-9e9d-4b93-a7f3-6fb0a1412c18",
+   "aliases": [
+    "BGSU",
+    "Bowling Green",
+    "Bowling Green Falcons"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Oregon Ducks",
+   "kalshi_name": "Oregon",
+   "kalshi_id": "6578cfe6-e17c-46ff-a2f7-eb4a5cc2ec73",
+   "aliases": [
+    "ORE",
+    "Oregon",
+    "Oregon Ducks"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Tulane Green Wave",
+   "kalshi_name": "Tulane",
+   "kalshi_id": "677805e1-9feb-41c6-b810-9b9f4997fb9a",
+   "aliases": [
+    "TULN",
+    "Tulane",
+    "Tulane Green Wave"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Jackson State Tigers",
+   "kalshi_name": "Jackson St.",
+   "kalshi_id": "6a0aafe2-3ac5-4863-85cd-181ce0478a77",
+   "aliases": [
+    "JKST",
+    "Jackson St.",
+    "Jackson State",
+    "Jackson State Tigers"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Yale Bulldogs",
+   "kalshi_name": "Yale",
+   "kalshi_id": "6aad0f54-ebeb-4a32-93fd-d4e1ca76c92e",
+   "aliases": [
+    "YALE",
+    "Yale",
+    "Yale Bulldogs"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Tennessee Tech Golden Eagles",
+   "kalshi_name": "Tennessee Tech",
+   "kalshi_id": "6d448d1b-775d-4f8c-bf6a-dc3190ccdf0d",
+   "aliases": [
+    "TNTC",
+    "Tennessee Tech",
+    "Tennessee Tech Golden Eagles"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "UConn Huskies",
+   "kalshi_name": "UConn",
+   "kalshi_id": "6dafc587-bda4-450e-b94c-535b11de64fe",
+   "aliases": [
+    "CONN",
+    "UConn",
+    "UConn Huskies"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Grambling State Tigers",
+   "kalshi_name": "Grambling St.",
+   "kalshi_id": "6e7fa257-9602-486e-820a-d489d22272e1",
+   "aliases": [
+    "GRAM",
+    "Grambling St.",
+    "Grambling State",
+    "Grambling State Tigers"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Minnesota Golden Gophers",
+   "kalshi_name": "Minnesota",
+   "kalshi_id": "6e968a1b-bb7b-4cfd-984d-6fe0ea2c64b4",
+   "aliases": [
+    "MINN",
+    "Minnesota",
+    "Minnesota Golden Gophers"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "North Texas Mean Green",
+   "kalshi_name": "North Texas",
+   "kalshi_id": "6ef86191-9211-4ea4-bbe4-bb7cdc04ebf4",
+   "aliases": [
+    "North Texas",
+    "North Texas Mean Green",
+    "UNT"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Northwestern State Demons",
+   "kalshi_name": "Northwestern St.",
+   "kalshi_id": "6f17d555-1dd5-4e67-b13c-eade3d57349a",
+   "aliases": [
+    "NWST",
+    "Northwestern St.",
+    "Northwestern State",
+    "Northwestern State Demons"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "James Madison Dukes",
+   "kalshi_name": "James Madison",
+   "kalshi_id": "70ddf80a-3853-481a-9903-05200c42c955",
+   "aliases": [
+    "JMU",
+    "James Madison",
+    "James Madison Dukes"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "South Dakota Coyotes",
+   "kalshi_name": "South Dakota",
+   "kalshi_id": "71105e96-4ac4-416c-acc5-6df9745b4534",
+   "aliases": [
+    "SDAK",
+    "South Dakota",
+    "South Dakota Coyotes"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Maine Black Bears",
+   "kalshi_name": "Maine",
+   "kalshi_id": "71190fe5-9e6c-4da6-8dde-00c5292314c7",
+   "aliases": [
+    "ME",
+    "Maine",
+    "Maine Black Bears"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Utah Utes",
+   "kalshi_name": "Utah",
+   "kalshi_id": "721c6368-9a6a-47f1-8fdb-302f25594b6e",
+   "aliases": [
+    "UTAH",
+    "Utah",
+    "Utah Utes"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Toledo Rockets",
+   "kalshi_name": "Toledo",
+   "kalshi_id": "763afe17-0607-42d7-8d23-bbec306c1c4b",
+   "aliases": [
+    "TOL",
+    "Toledo",
+    "Toledo Rockets"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Butler Bulldogs",
+   "kalshi_name": "Butler",
+   "kalshi_id": "7764a181-5c88-46f6-9372-51c153f40f4b",
+   "aliases": [
+    "BUT",
+    "Butler",
+    "Butler Bulldogs"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Arkansas Razorbacks",
+   "kalshi_name": "Arkansas",
+   "kalshi_id": "7780c9bf-4db2-4a56-bdda-03e8dc0374af",
+   "aliases": [
+    "ARK",
+    "Arkansas",
+    "Arkansas Razorbacks"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Penn Quakers",
+   "kalshi_name": "Penn",
+   "kalshi_id": "7798c1fa-07b1-4a6e-a03f-b952e8b90a92",
+   "aliases": [
+    "PENN",
+    "Penn",
+    "Penn Quakers"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Incarnate Word Cardinals",
+   "kalshi_name": "Incarnate Word",
+   "kalshi_id": "784ef8cd-632a-47e2-b21a-072c25db2ec0",
+   "aliases": [
+    "IW",
+    "Incarnate Word",
+    "Incarnate Word Cardinals"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Eastern Kentucky Colonels",
+   "kalshi_name": "Eastern Kentucky",
+   "kalshi_id": "7888ff21-64fa-43fa-98ac-8aafbe80e2d9",
+   "aliases": [
+    "EKY",
+    "Eastern Kentucky",
+    "Eastern Kentucky Colonels"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Rice Owls",
+   "kalshi_name": "Rice",
+   "kalshi_id": "7a47c2bf-3d5a-4cdd-b3cc-fce07250d1cb",
+   "aliases": [
+    "RICE",
+    "Rice",
+    "Rice Owls"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "New Mexico State Aggies",
+   "kalshi_name": "New Mexico St.",
+   "kalshi_id": "7a77c54f-511d-4bcd-a4d5-7e84ea5eda89",
+   "aliases": [
+    "NMSU",
+    "New Mexico St.",
+    "New Mexico State",
+    "New Mexico State Aggies"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Furman Paladins",
+   "kalshi_name": "Furman",
+   "kalshi_id": "7bede978-7f5c-4445-adb6-9d8c6cbe8e20",
+   "aliases": [
+    "FUR",
+    "Furman",
+    "Furman Paladins"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Appalachian State Mountaineers",
+   "kalshi_name": "Appalachian St.",
+   "kalshi_id": "7d548f70-b3f7-480b-9ee9-cd6b600bbffc",
+   "aliases": [
+    "APP",
+    "Appalachian St.",
+    "Appalachian State",
+    "Appalachian State Mountaineers"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Miami (OH) RedHawks",
+   "kalshi_name": "Miami (OH)",
+   "kalshi_id": "8035af46-2259-433c-ae79-2f0f7d88e789",
+   "aliases": [
+    "MOH",
+    "Miami (OH)",
+    "Miami (OH) RedHawks"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Youngstown State Penguins",
+   "kalshi_name": "Youngstown St.",
+   "kalshi_id": "811682fa-9d13-4ecb-ab8a-03944ff5731e",
+   "aliases": [
+    "YSU",
+    "Youngstown St.",
+    "Youngstown State",
+    "Youngstown State Penguins"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Montana State Bobcats",
+   "kalshi_name": "Montana St.",
+   "kalshi_id": "812c93ed-68ba-43ad-a243-ddf32c62e870",
+   "aliases": [
+    "MTST",
+    "Montana St.",
+    "Montana State",
+    "Montana State Bobcats"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Charlotte 49ers",
+   "kalshi_name": "Charlotte",
+   "kalshi_id": "837c6f6d-b9c0-4490-a00e-3b56b7a963f5",
+   "aliases": [
+    "CHAR",
+    "Charlotte",
+    "Charlotte 49ers"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Villanova Wildcats",
+   "kalshi_name": "Villanova",
+   "kalshi_id": "852e994c-dc14-452a-883d-ae3f4b892cea",
+   "aliases": [
+    "VILL",
+    "Villanova",
+    "Villanova Wildcats"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "East Tennessee State Buccaneers",
+   "kalshi_name": "East Tennessee St.",
+   "kalshi_id": "85b7d461-1342-48f6-aead-62f259d208b6",
+   "aliases": [
+    "ETSU",
+    "East Tennessee St.",
+    "East Tennessee State",
+    "East Tennessee State Buccaneers"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Wisconsin Badgers",
+   "kalshi_name": "Wisconsin",
+   "kalshi_id": "860eebd8-02af-4f30-8679-4f40580fac2a",
+   "aliases": [
+    "WIS",
+    "Wisconsin",
+    "Wisconsin Badgers"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Syracuse Orange",
+   "kalshi_name": "Syracuse",
+   "kalshi_id": "862690f7-6570-4a15-acb8-58f49d496859",
+   "aliases": [
+    "SYR",
+    "Syracuse",
+    "Syracuse Orange"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Alabama State Hornets",
+   "kalshi_name": "Alabama St.",
+   "kalshi_id": "88318770-96ba-4f53-8784-de752baeea06",
+   "aliases": [
+    "ALST",
+    "Alabama St.",
+    "Alabama State",
+    "Alabama State Hornets"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Cornell Big Red",
+   "kalshi_name": "Cornell",
+   "kalshi_id": "89a3372e-37cb-4537-8465-4e158bc40fc4",
+   "aliases": [
+    "COR",
+    "Cornell",
+    "Cornell Big Red"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Kansas State Wildcats",
+   "kalshi_name": "Kansas St.",
+   "kalshi_id": "89e2fc30-bf0f-42a8-884f-e0494afdeb9b",
+   "aliases": [
+    "KSU",
+    "Kansas St.",
+    "Kansas State",
+    "Kansas State Wildcats"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Stony Brook Seawolves",
+   "kalshi_name": "Stony Brook",
+   "kalshi_id": "8a2f8873-c64f-4f88-b7ff-79a052e44765",
+   "aliases": [
+    "STON",
+    "Stony Brook",
+    "Stony Brook Seawolves"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Western Michigan Broncos",
+   "kalshi_name": "Western Michigan",
+   "kalshi_id": "8bb956de-6bd1-4a23-9c17-2650b9799ffe",
+   "aliases": [
+    "WMU",
+    "Western Michigan",
+    "Western Michigan Broncos"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Texas Tech Red Raiders",
+   "kalshi_name": "Texas Tech",
+   "kalshi_id": "8c2bb3a9-6c76-47f6-8ccb-eef514f2d166",
+   "aliases": [
+    "TTU",
+    "Texas Tech",
+    "Texas Tech Red Raiders"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Boston College Eagles",
+   "kalshi_name": "Boston College",
+   "kalshi_id": "8c5cbe47-721b-4a91-8d42-0d77138d2e69",
+   "aliases": [
+    "BC",
+    "Boston College",
+    "Boston College Eagles"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Tulsa Golden Hurricane",
+   "kalshi_name": "Tulsa",
+   "kalshi_id": "8cd1c3b1-0e14-4583-b17b-939bb19d0589",
+   "aliases": [
+    "TLSA",
+    "Tulsa",
+    "Tulsa Golden Hurricane"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Baylor Bears",
+   "kalshi_name": "Baylor",
+   "kalshi_id": "8ce020e8-9b57-4b59-afb5-7ad24fad3e9e",
+   "aliases": [
+    "BAY",
+    "Baylor",
+    "Baylor Bears"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Valparaiso Beacons",
+   "kalshi_name": "Valparaiso",
+   "kalshi_id": "8fc06f91-e6ce-43cc-b451-0bc00303382b",
+   "aliases": [
+    "VALP",
+    "Valparaiso",
+    "Valparaiso Beacons"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Rutgers Scarlet Knights",
+   "kalshi_name": "Rutgers",
+   "kalshi_id": "91964dd4-5d02-4b91-9b46-665a9e792df6",
+   "aliases": [
+    "RUTG",
+    "Rutgers",
+    "Rutgers Scarlet Knights"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "North Alabama Lions",
+   "kalshi_name": "North Alabama",
+   "kalshi_id": "91f61259-0eed-4218-ac10-262fd5ec6df8",
+   "aliases": [
+    "North Alabama",
+    "North Alabama Lions",
+    "UNA"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Central Arkansas Bears",
+   "kalshi_name": "Central Arkansas",
+   "kalshi_id": "92d7cf0d-355c-49fd-bada-c80338cbf879",
+   "aliases": [
+    "CARK",
+    "Central Arkansas",
+    "Central Arkansas Bears"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "North Carolina Central Eagles",
+   "kalshi_name": "North Carolina Central",
+   "kalshi_id": "936e69f2-9a82-4e97-a82f-d95e735d7926",
+   "aliases": [
+    "NCCU",
+    "North Carolina Central",
+    "North Carolina Central Eagles"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "UCLA Bruins",
+   "kalshi_name": "UCLA",
+   "kalshi_id": "970f770a-bb53-48aa-8bfe-c9d332d8154d",
+   "aliases": [
+    "UCLA",
+    "UCLA Bruins"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Alcorn State Braves",
+   "kalshi_name": "Alcorn St.",
+   "kalshi_id": "97d8759a-d9d8-4ffc-9745-116b80274d8b",
+   "aliases": [
+    "ALCN",
+    "Alcorn St.",
+    "Alcorn State",
+    "Alcorn State Braves"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Wake Forest Demon Deacons",
+   "kalshi_name": "Wake Forest",
+   "kalshi_id": "996c929d-3055-4461-bd67-aa69b971e345",
+   "aliases": [
+    "WAKE",
+    "Wake Forest",
+    "Wake Forest Demon Deacons"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Marist Red Foxes",
+   "kalshi_name": "Marist",
+   "kalshi_id": "9c0b84f0-52dd-48dd-a574-a576634ecc69",
+   "aliases": [
+    "MRST",
+    "Marist",
+    "Marist Red Foxes"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Lehigh Mountain Hawks",
+   "kalshi_name": "Lehigh",
+   "kalshi_id": "9cc51183-55c0-4ad5-be46-35b6d74acd35",
+   "aliases": [
+    "LEH",
+    "Lehigh",
+    "Lehigh Mountain Hawks"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Texas Southern Tigers",
+   "kalshi_name": "Texas Southern",
+   "kalshi_id": "9de6a1db-a275-4d1c-b1f5-678c250b3d24",
+   "aliases": [
+    "TXSO",
+    "Texas Southern",
+    "Texas Southern Tigers"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Ole Miss Rebels",
+   "kalshi_name": "Ole Miss",
+   "kalshi_id": "9ecd9d0a-0772-409a-9715-711518f3f134",
+   "aliases": [
+    "MISS",
+    "Ole Miss",
+    "Ole Miss Rebels"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "SMU Mustangs",
+   "kalshi_name": "SMU",
+   "kalshi_id": "9f275cb0-9c53-4483-8856-1dc07e9d7c8f",
+   "aliases": [
+    "SMU",
+    "SMU Mustangs"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Murray State Racers",
+   "kalshi_name": "Murray St.",
+   "kalshi_id": "9fe8d636-d8ab-403a-b0f8-6c152f1883cf",
+   "aliases": [
+    "MURR",
+    "Murray St.",
+    "Murray State",
+    "Murray State Racers"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Auburn Tigers",
+   "kalshi_name": "Auburn",
+   "kalshi_id": "a1a9b074-3b37-4077-908a-f25a6f962a4d",
+   "aliases": [
+    "AUB",
+    "Auburn",
+    "Auburn Tigers"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Michigan State Spartans",
+   "kalshi_name": "Michigan St.",
+   "kalshi_id": "a1ac24c7-0d09-4f75-a0e6-f3da3c0e72d4",
+   "aliases": [
+    "MSU",
+    "Michigan St.",
+    "Michigan State",
+    "Michigan State Spartans"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Princeton Tigers",
+   "kalshi_name": "Princeton",
+   "kalshi_id": "a2b61b74-a550-4164-9688-a20c0b96e7c2",
+   "aliases": [
+    "PRIN",
+    "Princeton",
+    "Princeton Tigers"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Troy Trojans",
+   "kalshi_name": "Troy",
+   "kalshi_id": "a3484578-3134-4a25-9c98-e1a05965f9aa",
+   "aliases": [
+    "TROY",
+    "Troy",
+    "Troy Trojans"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Northern Iowa Panthers",
+   "kalshi_name": "Northern Iowa",
+   "kalshi_id": "a3d9226b-b02b-406a-b9e0-e7deebeb2a6f",
+   "aliases": [
+    "Northern Iowa",
+    "Northern Iowa Panthers",
+    "UNI"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Akron Zips",
+   "kalshi_name": "Akron",
+   "kalshi_id": "a47620b5-5fac-400f-b01c-50018f17a645",
+   "aliases": [
+    "AKR",
+    "Akron",
+    "Akron Zips"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Fresno State Bulldogs",
+   "kalshi_name": "Fresno St.",
+   "kalshi_id": "a4a6a11a-d3fe-4a6c-9742-1cb853b47750",
+   "aliases": [
+    "FRES",
+    "Fresno St.",
+    "Fresno State",
+    "Fresno State Bulldogs"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Georgetown Hoyas",
+   "kalshi_name": "Georgetown",
+   "kalshi_id": "a52bbb42-bc1f-4445-beaf-c10f45a8f454",
+   "aliases": [
+    "GTWN",
+    "Georgetown",
+    "Georgetown Hoyas"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Utah Tech Trailblazers",
+   "kalshi_name": "Utah Tech",
+   "kalshi_id": "a5ac112b-f124-4a55-8057-3592fd21cc0e",
+   "aliases": [
+    "UTU",
+    "Utah Tech",
+    "Utah Tech Trailblazers"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Washington State Cougars",
+   "kalshi_name": "Washington St.",
+   "kalshi_id": "a5da86ec-c19c-4033-9561-ec5ed45ac9f0",
+   "aliases": [
+    "WSU",
+    "Washington St.",
+    "Washington State",
+    "Washington State Cougars"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Ohio State Buckeyes",
+   "kalshi_name": "Ohio St.",
+   "kalshi_id": "a5ebc6ee-e58f-4e9e-81ad-df210ea801af",
+   "aliases": [
+    "OSU",
+    "Ohio St.",
+    "Ohio State",
+    "Ohio State Buckeyes"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "San Diego State Aztecs",
+   "kalshi_name": "San Diego St.",
+   "kalshi_id": "a73077eb-4cf1-4550-8e20-15a8747da266",
+   "aliases": [
+    "SDSU",
+    "San Diego St.",
+    "San Diego State",
+    "San Diego State Aztecs"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "West Virginia Mountaineers",
+   "kalshi_name": "West Virginia",
+   "kalshi_id": "a791681b-d60e-4957-ae7b-8268d5a1a74d",
+   "aliases": [
+    "WVU",
+    "West Virginia",
+    "West Virginia Mountaineers"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Louisville Cardinals",
+   "kalshi_name": "Louisville",
+   "kalshi_id": "a918cf98-b685-4bbb-9293-7a23436076d0",
+   "aliases": [
+    "LOU",
+    "Louisville",
+    "Louisville Cardinals"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Georgia Bulldogs",
+   "kalshi_name": "Georgia",
+   "kalshi_id": "a92d6ac7-dbda-434a-b791-5b5959d1fb7b",
+   "aliases": [
+    "Georgia",
+    "Georgia Bulldogs",
+    "UGA"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Texas A&M Aggies",
+   "kalshi_name": "Texas A&M",
+   "kalshi_id": "aa153db2-cab2-4fcf-a4d3-ac0f83e6ce7e",
+   "aliases": [
+    "TXAM",
+    "Texas A&M",
+    "Texas A&M Aggies"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Weber State Wildcats",
+   "kalshi_name": "Weber St.",
+   "kalshi_id": "aaa3ada7-3a06-4585-8d4b-7c89470d1085",
+   "aliases": [
+    "WEB",
+    "Weber St.",
+    "Weber State",
+    "Weber State Wildcats"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "New Haven Chargers",
+   "kalshi_name": "New Haven",
+   "kalshi_id": "ab0862ff-7453-43fb-9f28-728f2e8c5653",
+   "aliases": [
+    "NHC",
+    "New Haven",
+    "New Haven Chargers"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "UMass Minutemen",
+   "kalshi_name": "UMass",
+   "kalshi_id": "ab3974f1-c2f4-43de-85a0-62e0dd0b94bd",
+   "aliases": [
+    "MASS",
+    "UMass",
+    "UMass Minutemen"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Florida International Panthers",
+   "kalshi_name": "Florida International",
+   "kalshi_id": "aba673ad-6df4-4cc1-8e01-76e53934aa11",
+   "aliases": [
+    "FIU",
+    "Florida International",
+    "Florida International Panthers"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Oklahoma State Cowboys",
+   "kalshi_name": "Oklahoma St.",
+   "kalshi_id": "ac4a34f9-a1d1-4b82-b2a3-f349d64ac23c",
+   "aliases": [
+    "OKST",
+    "Oklahoma St.",
+    "Oklahoma State",
+    "Oklahoma State Cowboys"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "San Jose State Spartans",
+   "kalshi_name": "San Jose St.",
+   "kalshi_id": "adf4bbc4-05b7-45fa-9916-da416f2ea481",
+   "aliases": [
+    "SJSU",
+    "San Jose St.",
+    "San Jose State",
+    "San Jose State Spartans"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "North Carolina A&T Aggies",
+   "kalshi_name": "North Carolina A&T",
+   "kalshi_id": "aea0eb78-0883-4f89-b99e-03fb556bf5e8",
+   "aliases": [
+    "NCAT",
+    "North Carolina A&T",
+    "North Carolina A&T Aggies"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Columbia Lions",
+   "kalshi_name": "Columbia",
+   "kalshi_id": "aff3664e-b704-43ad-8129-7e60d80ffd6e",
+   "aliases": [
+    "CLMB",
+    "Columbia",
+    "Columbia Lions"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "VMI Keydets",
+   "kalshi_name": "VMI",
+   "kalshi_id": "b07db1eb-af8b-4f67-8995-6bf311c7927d",
+   "aliases": [
+    "VMI",
+    "VMI Keydets"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Old Dominion Monarchs",
+   "kalshi_name": "Old Dominion",
+   "kalshi_id": "b1800983-ed6c-458b-ad7a-fe6de55561fc",
+   "aliases": [
+    "ODU",
+    "Old Dominion",
+    "Old Dominion Monarchs"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Indiana State Sycamores",
+   "kalshi_name": "Indiana St.",
+   "kalshi_id": "b2c4c8ef-b6b0-40cf-854a-eb7b24ce5e2d",
+   "aliases": [
+    "INST",
+    "Indiana St.",
+    "Indiana State",
+    "Indiana State Sycamores"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "LSU Tigers",
+   "kalshi_name": "LSU",
+   "kalshi_id": "b3ab0e5c-0a4d-4d55-8487-d117afd0402f",
+   "aliases": [
+    "LSU",
+    "LSU Tigers"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Middle Tennessee Blue Raiders",
+   "kalshi_name": "Middle Tennessee",
+   "kalshi_id": "b3ccfec5-eb24-450e-98af-f3cc85099153",
+   "aliases": [
+    "MTU",
+    "Middle Tennessee",
+    "Middle Tennessee Blue Raiders"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Utah State Aggies",
+   "kalshi_name": "Utah St.",
+   "kalshi_id": "b4937c1f-1950-4f84-a9f7-62604e437398",
+   "aliases": [
+    "USU",
+    "Utah St.",
+    "Utah State",
+    "Utah State Aggies"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Montana Grizzlies",
+   "kalshi_name": "Montana",
+   "kalshi_id": "b663f8f1-b765-40ba-a536-c402b935b6a8",
+   "aliases": [
+    "MONT",
+    "Montana",
+    "Montana Grizzlies"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Colgate Raiders",
+   "kalshi_name": "Colgate",
+   "kalshi_id": "b7af1ebd-3316-492f-9fe5-89e94ba058d8",
+   "aliases": [
+    "COLG",
+    "Colgate",
+    "Colgate Raiders"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Vanderbilt Commodores",
+   "kalshi_name": "Vanderbilt",
+   "kalshi_id": "bb63ad49-2d07-442b-a61b-37a79da6ef01",
+   "aliases": [
+    "VAN",
+    "Vanderbilt",
+    "Vanderbilt Commodores"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Idaho Vandals",
+   "kalshi_name": "Idaho",
+   "kalshi_id": "bbae6bc1-0dc9-448f-84e4-dd5c1059c4db",
+   "aliases": [
+    "IDHO",
+    "Idaho",
+    "Idaho Vandals"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Duke Blue Devils",
+   "kalshi_name": "Duke",
+   "kalshi_id": "bc0ffb76-a1ed-4c14-8525-9830f11ddce3",
+   "aliases": [
+    "DUKE",
+    "Duke",
+    "Duke Blue Devils"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Monmouth Hawks",
+   "kalshi_name": "Monmouth",
+   "kalshi_id": "bcc3fa99-bf6b-481f-87e5-d24fe2bbef87",
+   "aliases": [
+    "MONM",
+    "Monmouth",
+    "Monmouth Hawks"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Mississippi Valley State Delta Devils",
+   "kalshi_name": "Mississippi Valley St.",
+   "kalshi_id": "be100287-e541-46dc-b313-680b764fefa7",
+   "aliases": [
+    "MVSU",
+    "Mississippi Valley St.",
+    "Mississippi Valley State",
+    "Mississippi Valley State Delta Devils"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Kent State Golden Flashes",
+   "kalshi_name": "Kent St.",
+   "kalshi_id": "be107279-93fe-4a83-b57a-3d2cb2e81737",
+   "aliases": [
+    "KENT",
+    "Kent St.",
+    "Kent State",
+    "Kent State Golden Flashes"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Kansas Jayhawks",
+   "kalshi_name": "Kansas",
+   "kalshi_id": "bf9c0c73-f449-49d1-a948-f0d907177168",
+   "aliases": [
+    "KU",
+    "Kansas",
+    "Kansas Jayhawks"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "North Carolina Tar Heels",
+   "kalshi_name": "North Carolina",
+   "kalshi_id": "bfe03623-0584-4761-9f36-effd5af0ef5b",
+   "aliases": [
+    "North Carolina",
+    "North Carolina Tar Heels",
+    "UNC"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Texas State Bobcats",
+   "kalshi_name": "Texas St.",
+   "kalshi_id": "c42e1ab3-4311-4a65-b28d-d4d71e9e8cf9",
+   "aliases": [
+    "TXST",
+    "Texas St.",
+    "Texas State",
+    "Texas State Bobcats"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Brown Bears",
+   "kalshi_name": "Brown",
+   "kalshi_id": "c6ca462b-2db4-46dd-8752-84f85e6fe9bc",
+   "aliases": [
+    "BRWN",
+    "Brown",
+    "Brown Bears"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Central Connecticut State Blue Devils",
+   "kalshi_name": "Central Connecticut St.",
+   "kalshi_id": "c73bbb5f-402c-4c10-9986-29c0f5b76ee8",
+   "aliases": [
+    "CCSU",
+    "Central Connecticut St.",
+    "Central Connecticut State",
+    "Central Connecticut State Blue Devils"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Southeast Missouri State Redhawks",
+   "kalshi_name": "Southeast Missouri St.",
+   "kalshi_id": "c90827e3-fc0d-4921-b264-dc724c78e660",
+   "aliases": [
+    "SEMO",
+    "Southeast Missouri St.",
+    "Southeast Missouri State",
+    "Southeast Missouri State Redhawks"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Norfolk State Spartans",
+   "kalshi_name": "Norfolk St.",
+   "kalshi_id": "c9182799-0b38-48f5-8f5b-aac3ee3644ec",
+   "aliases": [
+    "NORF",
+    "Norfolk St.",
+    "Norfolk State",
+    "Norfolk State Spartans"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Davidson Wildcats",
+   "kalshi_name": "Davidson",
+   "kalshi_id": "c941d0d2-cc75-4fb3-85be-10eddb732347",
+   "aliases": [
+    "DAV",
+    "Davidson",
+    "Davidson Wildcats"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Florida Atlantic Owls",
+   "kalshi_name": "Florida Atlantic",
+   "kalshi_id": "c9866078-c81e-4d18-a093-b74ed39cfafe",
+   "aliases": [
+    "FAU",
+    "Florida Atlantic",
+    "Florida Atlantic Owls"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Temple Owls",
+   "kalshi_name": "Temple",
+   "kalshi_id": "c9ff894b-8cb2-4d7e-8979-d7e8b996d5f6",
+   "aliases": [
+    "TEM",
+    "Temple",
+    "Temple Owls"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "California Golden Bears",
+   "kalshi_name": "California",
+   "kalshi_id": "ccaf6134-72c9-4543-9968-2907358b0a72",
+   "aliases": [
+    "CAL",
+    "California",
+    "California Golden Bears"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "South Alabama Jaguars",
+   "kalshi_name": "South Alabama",
+   "kalshi_id": "ce517a4f-3a08-49b7-8c6b-998a27d6bf47",
+   "aliases": [
+    "South Alabama",
+    "South Alabama Jaguars",
+    "USA"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Holy Cross Crusaders",
+   "kalshi_name": "Holy Cross",
+   "kalshi_id": "ce9ac1de-b027-4c6f-91e0-33e143a74f4c",
+   "aliases": [
+    "HC",
+    "Holy Cross",
+    "Holy Cross Crusaders"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Southeastern Louisiana Lions",
+   "kalshi_name": "Southeastern Louisiana",
+   "kalshi_id": "cf8444da-91b3-4213-be43-9948fe53834f",
+   "aliases": [
+    "SELA",
+    "Southeastern Louisiana",
+    "Southeastern Louisiana Lions"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Liberty Flames",
+   "kalshi_name": "Liberty",
+   "kalshi_id": "d005a394-c6bf-49d9-b5bb-e3695e0e95b4",
+   "aliases": [
+    "LIB",
+    "Liberty",
+    "Liberty Flames"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Buffalo Bulls",
+   "kalshi_name": "Buffalo",
+   "kalshi_id": "d02cb013-fc71-47a8-81fe-29e0b6882e24",
+   "aliases": [
+    "BUFF",
+    "Buffalo",
+    "Buffalo Bulls"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Chattanooga Mocs",
+   "kalshi_name": "Chattanooga",
+   "kalshi_id": "d5895b6e-e14a-4884-ab19-4cfaad380c04",
+   "aliases": [
+    "CHAT",
+    "Chattanooga",
+    "Chattanooga Mocs"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Mercyhurst Lakers",
+   "kalshi_name": "Mercyhurst",
+   "kalshi_id": "d6c89c37-c2fc-40eb-bdc5-f5c28a3fb566",
+   "aliases": [
+    "MHU",
+    "Mercyhurst",
+    "Mercyhurst Lakers"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Cal Poly Mustangs",
+   "kalshi_name": "Cal Poly",
+   "kalshi_id": "d74b3066-235e-4eb0-bd89-6888b1828334",
+   "aliases": [
+    "CP",
+    "Cal Poly",
+    "Cal Poly Mustangs"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Alabama Crimson Tide",
+   "kalshi_name": "Alabama",
+   "kalshi_id": "d76c78bf-3249-4d7a-86d6-df7df6c0fb60",
+   "aliases": [
+    "ALA",
+    "Alabama",
+    "Alabama Crimson Tide"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Hampton Pirates",
+   "kalshi_name": "Hampton",
+   "kalshi_id": "d830e966-2fb1-4d87-bc35-0f8e60edb3f2",
+   "aliases": [
+    "HAMP",
+    "Hampton",
+    "Hampton Pirates"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Idaho State Bengals",
+   "kalshi_name": "Idaho St.",
+   "kalshi_id": "d981e5d3-1c61-4038-ac55-8b5a36c4c3fd",
+   "aliases": [
+    "IDST",
+    "Idaho St.",
+    "Idaho State",
+    "Idaho State Bengals"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Chicago State Cougars",
+   "kalshi_name": "Chicago St.",
+   "kalshi_id": "dbcf6416-ad58-4527-908d-881295cfd1dc",
+   "aliases": [
+    "CHS",
+    "Chicago St.",
+    "Chicago State",
+    "Chicago State Cougars"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Stanford Cardinal",
+   "kalshi_name": "Stanford",
+   "kalshi_id": "dc3f22cf-921a-423f-9d1b-ed0289cc7ee7",
+   "aliases": [
+    "STAN",
+    "Stanford",
+    "Stanford Cardinal"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Lamar Cardinals",
+   "kalshi_name": "Lamar",
+   "kalshi_id": "dcf096c6-b9c3-47c2-a34f-d7faf9a14a10",
+   "aliases": [
+    "LAM",
+    "Lamar",
+    "Lamar Cardinals"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Army Black Knights",
+   "kalshi_name": "Army",
+   "kalshi_id": "ddaff44b-6899-434f-bc89-456e3d598be3",
+   "aliases": [
+    "ARMY",
+    "Army",
+    "Army Black Knights"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Abilene Christian Wildcats",
+   "kalshi_name": "Abilene Christian",
+   "kalshi_id": "df25ea1b-c4b9-4f38-8e93-1b314d89a3f7",
+   "aliases": [
+    "AC",
+    "Abilene Christian",
+    "Abilene Christian Wildcats"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Dayton Flyers",
+   "kalshi_name": "Dayton",
+   "kalshi_id": "dfb5992f-1703-46f6-b75d-d6c83f8f1fdf",
+   "aliases": [
+    "DAY",
+    "Dayton",
+    "Dayton Flyers"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "South Carolina Gamecocks",
+   "kalshi_name": "South Carolina",
+   "kalshi_id": "e075fc6c-3596-42a9-99f0-c7c05b358808",
+   "aliases": [
+    "SCAR",
+    "South Carolina",
+    "South Carolina Gamecocks"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Northwestern Wildcats",
+   "kalshi_name": "Northwestern",
+   "kalshi_id": "e19d5795-1f4f-4034-a3ab-9960d0b0b279",
+   "aliases": [
+    "NW",
+    "Northwestern",
+    "Northwestern Wildcats"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Notre Dame Fighting Irish",
+   "kalshi_name": "Notre Dame",
+   "kalshi_id": "e29b78dd-ca06-432f-8f2f-8d25aca47b9a",
+   "aliases": [
+    "ND",
+    "Notre Dame",
+    "Notre Dame Fighting Irish"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "NC State Wolfpack",
+   "kalshi_name": "NC St.",
+   "kalshi_id": "e33b83e5-1305-4de1-9def-9baef7b4eb1f",
+   "aliases": [
+    "NC St.",
+    "NC State",
+    "NC State Wolfpack",
+    "NCST"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Illinois State Redbirds",
+   "kalshi_name": "Illinois St.",
+   "kalshi_id": "e355b997-56b0-403a-97f4-cad8649e2876",
+   "aliases": [
+    "ILST",
+    "Illinois St.",
+    "Illinois State",
+    "Illinois State Redbirds"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Wyoming Cowboys",
+   "kalshi_name": "Wyoming",
+   "kalshi_id": "e64b56ac-9932-453b-8c68-9ba9c7033cd6",
+   "aliases": [
+    "WYO",
+    "Wyoming",
+    "Wyoming Cowboys"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Missouri State Bears",
+   "kalshi_name": "Missouri St.",
+   "kalshi_id": "e72adc95-046e-49bc-b16b-1495dc1dd4b7",
+   "aliases": [
+    "MOSU",
+    "Missouri St.",
+    "Missouri State",
+    "Missouri State Bears"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Purdue Boilermakers",
+   "kalshi_name": "Purdue",
+   "kalshi_id": "e813189e-d2df-42c3-9dd4-e685d8fdac19",
+   "aliases": [
+    "PUR",
+    "Purdue",
+    "Purdue Boilermakers"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Richmond Spiders",
+   "kalshi_name": "Richmond",
+   "kalshi_id": "e9a0a3db-f084-4846-b825-2cb1fd1b2171",
+   "aliases": [
+    "RICH",
+    "Richmond",
+    "Richmond Spiders"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Alabama A&M Bulldogs",
+   "kalshi_name": "Alabama A&M",
+   "kalshi_id": "e9b72d42-ea8b-42be-9c23-695e6b7294b3",
+   "aliases": [
+    "AAMU",
+    "Alabama A&M",
+    "Alabama A&M Bulldogs"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Robert Morris Colonials",
+   "kalshi_name": "Robert Morris",
+   "kalshi_id": "ebabed1f-cd29-4f95-886f-aeeebd87f886",
+   "aliases": [
+    "RMU",
+    "Robert Morris",
+    "Robert Morris Colonials"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Tennessee State Tigers",
+   "kalshi_name": "Tennessee St.",
+   "kalshi_id": "ec50afc5-3311-4ffe-bae3-f9af4a79f4ea",
+   "aliases": [
+    "TNST",
+    "Tennessee St.",
+    "Tennessee State",
+    "Tennessee State Tigers"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Nebraska Cornhuskers",
+   "kalshi_name": "Nebraska",
+   "kalshi_id": "ed0415f7-41a7-4f79-a071-850f9dc58667",
+   "aliases": [
+    "NEB",
+    "Nebraska",
+    "Nebraska Cornhuskers"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Bethune-Cookman Wildcats",
+   "kalshi_name": "Bethune-Cookman",
+   "kalshi_id": "f03f7cf0-5d2b-450f-b699-268de2c25880",
+   "aliases": [
+    "Bethune-Cookman",
+    "Bethune-Cookman Wildcats",
+    "COOK"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Louisiana Tech Bulldogs",
+   "kalshi_name": "Louisiana Tech",
+   "kalshi_id": "f057bce7-3b59-429f-bac3-cc417c1c7411",
+   "aliases": [
+    "LT",
+    "Louisiana Tech",
+    "Louisiana Tech Bulldogs"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Clemson Tigers",
+   "kalshi_name": "Clemson",
+   "kalshi_id": "f060e85c-9173-4f46-97b3-93644748c16e",
+   "aliases": [
+    "CLEM",
+    "Clemson",
+    "Clemson Tigers"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "New Hampshire Wildcats",
+   "kalshi_name": "New Hampshire",
+   "kalshi_id": "f0cbcf2f-e38d-476f-8d32-b808a25e6a7b",
+   "aliases": [
+    "New Hampshire",
+    "New Hampshire Wildcats",
+    "UNH"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Miami (FL) Hurricanes",
+   "kalshi_name": "Miami (FL)",
+   "kalshi_id": "f17cc58a-4b13-4c14-b420-c3b7dd172fe4",
+   "aliases": [
+    "MIA",
+    "Miami (FL)",
+    "Miami (FL) Hurricanes"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Jacksonville State Gamecocks",
+   "kalshi_name": "Jacksonville St.",
+   "kalshi_id": "f18defe1-5718-44d5-b244-80b01b449943",
+   "aliases": [
+    "JVST",
+    "Jacksonville St.",
+    "Jacksonville State",
+    "Jacksonville State Gamecocks"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Howard Bison",
+   "kalshi_name": "Howard",
+   "kalshi_id": "f35e0a7e-33c4-4e10-88d1-ddb07924443b",
+   "aliases": [
+    "HOW",
+    "Howard",
+    "Howard Bison"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Louisiana Ragin' Cajuns",
+   "kalshi_name": "Louisiana",
+   "kalshi_id": "f41c0d18-8de2-45e4-ad95-81c05cf52dfb",
+   "aliases": [
+    "Louisiana",
+    "Louisiana Ragin' Cajuns",
+    "ULL"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Rhode Island Rams",
+   "kalshi_name": "Rhode Island",
+   "kalshi_id": "f4a72eaf-dd14-4f0a-bca4-db3c40b45f48",
+   "aliases": [
+    "Rhode Island",
+    "Rhode Island Rams",
+    "URI"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Houston Cougars",
+   "kalshi_name": "Houston",
+   "kalshi_id": "f6333c46-3ac7-4530-b0d0-51795fb98813",
+   "aliases": [
+    "HOU",
+    "Houston",
+    "Houston Cougars"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Tennessee-Martin Skyhawks",
+   "kalshi_name": "Tennessee-Martin",
+   "kalshi_id": "f6d4c4e8-1a70-4ef6-b44f-e54bdc0d92a4",
+   "aliases": [
+    "Tennessee-Martin",
+    "Tennessee-Martin Skyhawks",
+    "UTM"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Campbell Fighting Camels",
+   "kalshi_name": "Campbell",
+   "kalshi_id": "f7ccd724-fed5-42e6-b763-99b4a1907830",
+   "aliases": [
+    "CAMP",
+    "Campbell",
+    "Campbell Fighting Camels"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "UTEP Miners",
+   "kalshi_name": "UTEP",
+   "kalshi_id": "f855f22d-4762-447d-b367-40d0c8257039",
+   "aliases": [
+    "UTEP",
+    "UTEP Miners"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Drake Bulldogs",
+   "kalshi_name": "Drake",
+   "kalshi_id": "f975778e-fef0-48bf-8426-4cdc072ad804",
+   "aliases": [
+    "DRKE",
+    "Drake",
+    "Drake Bulldogs"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Georgia Tech Yellow Jackets",
+   "kalshi_name": "Georgia Tech",
+   "kalshi_id": "f97e7103-657c-4983-b640-61cabe45c8fe",
+   "aliases": [
+    "GT",
+    "Georgia Tech",
+    "Georgia Tech Yellow Jackets"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Tarleton State Texans",
+   "kalshi_name": "Tarleton St.",
+   "kalshi_id": "f9a98a3e-a046-494a-b4de-c565e43cace9",
+   "aliases": [
+    "TARL",
+    "Tarleton St.",
+    "Tarleton State",
+    "Tarleton State Texans"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Colorado Buffaloes",
+   "kalshi_name": "Colorado",
+   "kalshi_id": "fa55b6b6-4267-410f-bd09-990e08a82be2",
+   "aliases": [
+    "COLO",
+    "Colorado",
+    "Colorado Buffaloes"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Georgia State Panthers",
+   "kalshi_name": "Georgia St.",
+   "kalshi_id": "faa5d9ae-48b0-4f85-8f2f-8dcc92fde9f3",
+   "aliases": [
+    "GAST",
+    "Georgia St.",
+    "Georgia State",
+    "Georgia State Panthers"
+   ],
+   "division": "FBS"
+  },
+  {
+   "name": "Presbyterian Blue Hose",
+   "kalshi_name": "Presbyterian",
+   "kalshi_id": "fb432ba8-14cd-4375-82aa-03e7a6599f58",
+   "aliases": [
+    "PRE",
+    "Presbyterian",
+    "Presbyterian Blue Hose"
+   ],
+   "division": "FCS"
+  },
+  {
+   "name": "Merrimack Warriors",
+   "kalshi_name": "Merrimack",
+   "kalshi_id": "fc19fcd1-1879-45c1-b031-f27d79b8eae5",
+   "aliases": [
+    "MRMK",
+    "Merrimack",
+    "Merrimack Warriors"
+   ],
+   "division": "FCS"
+  }
+ ]
+}

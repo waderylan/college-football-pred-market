@@ -1,5 +1,5 @@
 param(
-    [Parameter(Mandatory)][ValidateSet("dry-run", "start", "arm", "status", "pause", "resume", "stop", "teardown")][string]$Action,
+    [Parameter(Mandatory)][ValidateSet("dry-run", "start", "arm", "status", "pause", "resume", "stop", "teardown", "season")][string]$Action,
     [string]$Plan = "configs/cloud/pilot.example.json",
     [string]$Project,
     [string]$BillingAccount,
@@ -7,7 +7,12 @@ param(
     [ValidateSet("synthetic", "provider")][string]$Mode = "synthetic",
     [string]$SeasonCutoff = "2027-01-26T08:00:00Z",
     [switch]$ExistingProject,
-    [switch]$Approved
+    [switch]$Approved,
+    # Act on the per-game postseason dispatcher instead of the single-slate job.
+    [switch]$Season,
+    [string]$First,
+    [string]$Last,
+    [string[]]$Skip = @()
 )
 
 $ErrorActionPreference = "Stop"
@@ -24,14 +29,21 @@ function Invoke-External {
     }
 }
 
+$seasonJob = "satlab-season"
+# Dispatch every 15 minutes in the hours capture windows open (UTC), Dec 18 - Jan 26.
+$dispatchers = [ordered]@{
+    "satlab-season-dec" = "*/15 0-2,15-23 18-31 12 *"
+    "satlab-season-jan" = "*/15 0-2,15-23 1-26 1 *"
+}
+
 function Set-ScheduleState {
-    param([ValidateSet("pause", "resume")][string]$Operation)
-    $state = Invoke-External "gcloud" @("scheduler", "jobs", "describe", $job, "--location=$region", "--project=$Project", "--format=value(state)")
+    param([ValidateSet("pause", "resume")][string]$Operation, [string]$Name = $job)
+    $state = Invoke-External "gcloud" @("scheduler", "jobs", "describe", $Name, "--location=$region", "--project=$Project", "--format=value(state)")
     if (($Operation -eq "pause" -and $state -eq "PAUSED") -or
         ($Operation -eq "resume" -and $state -eq "ENABLED")) {
         return
     }
-    Invoke-External "gcloud" @("scheduler", "jobs", $Operation, $job, "--location=$region", "--project=$Project", "--quiet")
+    Invoke-External "gcloud" @("scheduler", "jobs", $Operation, $Name, "--location=$region", "--project=$Project", "--quiet")
 }
 
 Push-Location $repository
@@ -47,8 +59,71 @@ try {
     )) {
         throw "Use the ID of a dedicated satlab- project."
     }
-    $slot = Get-Content -LiteralPath $Plan -Raw | ConvertFrom-Json
     $bucket = "$Project-satlab-captures"
+    if ($Season -and $Action -in @("status", "pause", "resume", "stop")) {
+        foreach ($name in $dispatchers.Keys) {
+            if ($Action -eq "status") {
+                Invoke-External "gcloud" @("scheduler", "jobs", "describe", $name, "--location=$region", "--project=$Project", "--format=table(name.basename(),state,schedule)")
+            } elseif ($Action -eq "resume") {
+                Set-ScheduleState resume $name
+            } else {
+                Set-ScheduleState pause $name
+            }
+        }
+        if ($Action -eq "status") {
+            Invoke-External "gcloud" @("run", "jobs", "executions", "list", "--job=$seasonJob", "--region=$region", "--project=$Project", "--limit=5")
+        }
+        if ($Action -eq "stop") {
+            Invoke-External "uv" @("run", "--locked", "python", "-m", "satlab.cloud_worker", "stop-season", "--bucket", $bucket)
+        }
+        return
+    }
+    if ($Action -eq "season") {
+        if (-not $Approved) { throw "Confirm the postseason allowance before arming the season." }
+        if (-not $ProviderConfig -or -not (Test-Path -LiteralPath $ProviderConfig -PathType Leaf)) {
+            throw "Supply the authorized base data-source config."
+        }
+        if (-not $First -or -not $Last) { throw "Supply -First and -Last postseason dates (YYYY-MM-DD)." }
+        $image = "$region-docker.pkg.dev/$Project/$registry/recorder:season"
+        # Build locally so the source submission never includes the data or credentials.
+        Invoke-External "docker" @("build", "--platform", "linux/amd64", "-f", "infra/cloud/Dockerfile", "-t", $image, ".")
+        Invoke-External "docker" @("push", $image)
+        $imageDigest = Invoke-External "gcloud" @("artifacts", "docker", "images", "describe", $image, "--format=value(image_summary.fully_qualified_digest)", "--project=$Project")
+        if ($imageDigest -notmatch '@sha256:[0-9a-f]{64}$') { throw "Unable to verify the deployed image digest." }
+        $planArgs = @("run", "--locked", "python", "-m", "satlab.cloud_worker", "plan-season", "--bucket", $bucket,
+            "--first", $First, "--last", $Last, "--cutoff", $SeasonCutoff, "--settings", (Resolve-Path -LiteralPath $ProviderConfig).Path)
+        foreach ($id in $Skip) { $planArgs += @("--skip", $id) }
+        Invoke-External "uv" $planArgs
+        $worker = "satlab-worker@$Project.iam.gserviceaccount.com"
+        $scheduler = "satlab-scheduler@$Project.iam.gserviceaccount.com"
+        $envFile = [System.IO.Path]::GetTempFileName()
+        try {
+            [System.IO.File]::WriteAllText($envFile, (@{
+                SATLAB_CLOUD_SEASON = "1"
+                SATLAB_CLOUD_BUCKET = $bucket
+                SATLAB_CLOUD_MODE = "provider"
+            } | ConvertTo-Json))
+            # Two tasks so games that open in the same tick each get a worker.
+            Invoke-External "gcloud" @("run", "jobs", "deploy", $seasonJob, "--image=$imageDigest", "--region=$region",
+                "--project=$Project", "--service-account=$worker", "--tasks=2", "--parallelism=2", "--cpu=1",
+                "--memory=1Gi", "--task-timeout=16500s", "--max-retries=1", "--env-vars-file=$envFile", "--labels=workload=satlab-capture", "--quiet")
+        } finally {
+            Remove-Item -LiteralPath $envFile
+        }
+        Invoke-External "gcloud" @("run", "jobs", "add-iam-policy-binding", $seasonJob, "--project=$Project", "--region=$region",
+            "--member=serviceAccount:$scheduler", "--role=roles/run.invoker", "--quiet")
+        foreach ($name in $dispatchers.Keys) {
+            $exists = gcloud scheduler jobs describe $name --location=$region --project=$Project --format="value(name)" 2>$null
+            $verb = if ($LASTEXITCODE -eq 0 -and $exists) { "update" } else { "create" }
+            Invoke-External "gcloud" @("scheduler", "jobs", $verb, "http", $name, "--project=$Project", "--location=$region",
+                "--schedule=$($dispatchers[$name])", "--time-zone=Etc/UTC", "--http-method=POST", "--max-retry-attempts=0",
+                "--oauth-service-account-email=$scheduler", "--oauth-token-scope=https://www.googleapis.com/auth/cloud-platform",
+                "--uri=https://run.googleapis.com/v2/projects/$Project/locations/$region/jobs/$($seasonJob):run", "--quiet")
+        }
+        Write-Output "Season dispatcher armed. Use -Season with pause, resume, stop or status."
+        return
+    }
+    $slot = Get-Content -LiteralPath $Plan -Raw | ConvertFrom-Json
     if ($Action -eq "status") {
         Invoke-External "gcloud" @("scheduler", "jobs", "describe", $job, "--location=$region", "--project=$Project", "--format=table(state,schedule,scheduleTime)")
         Invoke-External "gcloud" @("run", "jobs", "executions", "list", "--job=$job", "--region=$region", "--project=$Project", "--limit=3")

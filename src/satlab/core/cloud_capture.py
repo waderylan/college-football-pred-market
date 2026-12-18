@@ -17,9 +17,24 @@ from satlab.core.recording import recording_id, utc_now
 from satlab.core.sealing import load, seal
 from satlab.core.store import canonical_json, timestamp
 
-CHECKPOINT_LIMIT = 64 * 1024 * 1024
-SEGMENT_LIMIT = 64 * 1024 * 1024
+CHECKPOINT_LIMIT = 128 * 1024 * 1024
+SEGMENT_LIMIT = 128 * 1024 * 1024
 CHECKPOINT_INTERVAL = timedelta(minutes=15)
+# 1 vCPU and 1 GiB in us-central1, before credits.
+USD_PER_SECOND = Decimal("0.000020")
+# Per capture: checkpoint and snapshot storage, requests and one download.
+CAPTURE_OVERHEAD_USD = Decimal("0.05")
+# Once: image registry, logs, scheduler and short dispatcher runs with no due game.
+SHARED_OVERHEAD_USD = Decimal("1.50")
+PLAN_FIELDS = {
+    "recording",
+    "slate",
+    "start",
+    "end",
+    "expires_at",
+    "max_retries",
+    "allowance_usd",
+}
 
 
 def _json(value):
@@ -53,7 +68,9 @@ def reserve_plan(store, plan):
         planned = state.get("slates", {})
         entry = {
             "sha256": _sha(_json(plan)),
-            "gross_usd": str(Decimal(limits["compute_estimate_usd"]) + Decimal("0.40")),
+            "gross_usd": str(
+                Decimal(limits["compute_estimate_usd"]) + CAPTURE_OVERHEAD_USD
+            ),
             "start": limits["start"].isoformat(),
             "end": (limits["end"] + timedelta(minutes=5)).isoformat(),
         }
@@ -62,14 +79,19 @@ def reserve_plan(store, plan):
             if existing != entry:
                 raise ValueError("This slate already has a different reserved window")
             return state
+        # A whole-slate capture owns its window; single-game captures may overlap.
+        entry |= {"game_id": plan["game_id"]} if "game_id" in plan else {}
         if any(
-            entry["start"] < row["end"] and row["start"] < entry["end"]
+            entry["start"] < row["end"]
+            and row["start"] < entry["end"]
+            and not ("game_id" in entry and "game_id" in row)
             for row in planned.values()
         ):
             raise ValueError("This capture window overlaps a reserved slate")
         planned[limits["recording"]] = entry
         gross = sum(
-            (Decimal(row["gross_usd"]) for row in planned.values()), Decimal("1.10")
+            (Decimal(row["gross_usd"]) for row in planned.values()),
+            SHARED_OVERHEAD_USD,
         )
         if gross > 20:
             raise ValueError("The postseason schedule exceeds the $20 gross allowance")
@@ -92,15 +114,9 @@ def require_reserved_plan(store, plan):
 
 def dry_run(plan):
     """Gross USD estimate for a bounded us-central1 pilot, before credits."""
-    if set(plan) != {
-        "recording",
-        "slate",
-        "start",
-        "end",
-        "expires_at",
-        "max_retries",
-        "allowance_usd",
-    }:
+    if set(plan) - {"game_id"} != PLAN_FIELDS or not (
+        str(plan.get("game_id", "0")).isdecimal()
+    ):
         raise ValueError("Invalid capture plan fields")
     recording_id(plan["recording"])
     slate = date.fromisoformat(plan["slate"])
@@ -124,10 +140,9 @@ def dry_run(plan):
         )
     timeout = seconds + 300
     attempts = 1 + retries
-    compute = Decimal(timeout * attempts) * Decimal("0.000020")
-    # Conservative envelopes for one scheduler job, local image push, storage,
-    # reads and writes, logging and one download of the completed snapshot.
-    total = compute + Decimal("1.50")
+    # A retry resumes the same window, so attempts add startup time, not a window.
+    compute = Decimal(seconds + 300 * attempts) * USD_PER_SECOND
+    total = compute + CAPTURE_OVERHEAD_USD
     if total > allowance:
         raise ValueError("Capture estimate exceeds the configured gross allowance")
     return {
@@ -149,7 +164,7 @@ def dry_run(plan):
         "log_gib_budget": "0.1",
         "registry_gib_month_budget": 1,
         "compute_estimate_usd": str(compute),
-        "other_cost_budget_usd": "1.50",
+        "other_cost_budget_usd": str(CAPTURE_OVERHEAD_USD),
         "estimated_gross_usd": str(total),
         "allowance_usd": str(allowance),
     }
@@ -249,10 +264,15 @@ class Capture:
         _immutable(
             self.store, self.prefix + "/checkpoints/" + sha + ".sqlite3", content
         )
+        previous = self.state.get("checkpoint", {}).get("sha256")
         self._update(
             checkpoint={"sha256": sha, "last_seq": last_seq},
             latest_receipt=journal.status()["latest_receipt"],
         )
+        delete = getattr(self.store, "delete", None)
+        if previous and delete is not None:
+            # The state now names the newer checkpoint; the old one cannot be restored.
+            delete(self.prefix + "/checkpoints/" + previous + ".sqlite3")
 
     def publish(self, journal):
         manifest = seal(journal.home, self.key)
@@ -426,3 +446,58 @@ def cloud_status(home):
         for path in sorted(folder.glob("*.json"))
         if not path.is_symlink()
     ]
+
+
+def season_key():
+    return "season-plan.json"
+
+
+def due_plans(plans, now, execution):
+    """Plans open at now, with any capture this execution already owns first."""
+    open_plans = [
+        plan
+        for plan in plans
+        if timestamp(plan["start"], "start") <= now < timestamp(plan["end"], "end")
+    ]
+    return sorted(open_plans, key=lambda plan: plan.get("_owner") != execution)
+
+
+def run_season(store, execution, attempt, record, *, now=utc_now):
+    """Run the first open, reserved capture this worker can lease."""
+    state, _ = _read(store, season_key())
+    plans = state.get("plans", [])
+    at = now()
+    for plan in plans:
+        owner, _ = _read(store, f"captures/{plan['recording']}/state.json")
+        plan["_owner"] = owner.get("owner")
+    for plan in due_plans(plans, at, execution):
+        plan = {key: value for key, value in plan.items() if key != "_owner"}
+        require_reserved_plan(store, plan)
+        result = Capture(store, plan, execution, attempt, now=now).run(
+            lambda journal, on_cycle, checkpoint, plan=plan: record(
+                plan, journal, on_cycle, checkpoint
+            )
+        )
+        if result["status"] != "skipped":
+            return result
+    return {"status": "idle", "checked_at": at.isoformat()}
+
+
+def add_to_season(store, new_plans):
+    """Reserve each new plan, then publish the season list with it."""
+    for plan in new_plans:
+        reserve_plan(store, plan)
+    for _ in range(4):
+        state, generation = _read(store, season_key())
+        known = {plan["recording"] for plan in state.get("plans", [])}
+        plans = state.get("plans", []) + [
+            json.loads(canonical_json(plan))
+            for plan in new_plans
+            if plan["recording"] not in known
+        ]
+        try:
+            store.put(season_key(), _json({"plans": plans}), generation)
+        except Changed:
+            continue
+        return plans
+    raise ValueError("Season plan changed concurrently")

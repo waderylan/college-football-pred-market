@@ -50,6 +50,9 @@ class Storage:
         self.writes.append(name)
         return self.generation
 
+    def delete(self, name):
+        self.objects.pop(name, None)
+
 
 def _at(journal, number):
     at = START + timedelta(seconds=number)
@@ -95,6 +98,7 @@ def test_cloud_capture_resume(tmp_path):
     ]
     assert synced["last_segment"] == 2
     assert sum("/checkpoints/" in path for path in store.writes) == 2
+    assert sum("/checkpoints/" in path for path in store.objects) == 1
     assert store.writes[-2].endswith("/manifest.json")
     assert not Capture(store, PLAN, "later", 0, now=lambda: START).acquire()
 
@@ -103,7 +107,7 @@ def test_cloud_capture_limits():
     assert dry_run(PLAN)["timeout_seconds"] == 21_900
     assert dry_run(PLAN)["max_attempts"] == 2
     for parameters in (
-        {"allowance_usd": "1"},
+        {"allowance_usd": "0.40"},
         {"expires_at": START + timedelta(hours=5)},
         {"max_retries": 2},
         {"end": START + timedelta(hours=8)},
@@ -132,13 +136,14 @@ def test_cloud_capture_limits():
             },
         }
 
-    for i in range(14):
+    # $1.50 shared plus $0.494 per six-hour slate fits 37 slates under $20.
+    for i in range(37):
         reserve_plan(store, successive(i))
-    assert len(reserve_plan(store, successive(0))["slates"]) == 14
+    assert len(reserve_plan(store, successive(0))["slates"]) == 37
     with pytest.raises(ValueError, match="overlaps"):
         reserve_plan(store, successive(1) | {"recording": "overlap"})
     with pytest.raises(ValueError, match="postseason schedule"):
-        reserve_plan(store, successive(14))
+        reserve_plan(store, successive(37))
 
 
 def test_cloud_capture_dashboard(tmp_path):
