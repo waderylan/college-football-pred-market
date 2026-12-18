@@ -14,13 +14,14 @@
 <script defer src="replay.js"></script>
 <script defer src="paper.js"></script>
 <script defer src="experiments.js"></script>
+<script defer src="learn.js"></script>
 </head>
 <body>
 <header><div class="wrap row">
 <svg width="36" height="30" viewBox="0 0 36 30" aria-hidden="true"><path fill="#ed4926" d="M0 26 12 4h7L7 26zm10 0L22 4h7L17 26zm10 0 8-15h7l-8 15z"/></svg>
 <a class="brand" href="#overview">Saturday Labs</a>
 <div id="workspace" aria-label="Workspace" role="navigation">
-<a href="#overview">Overview</a><a href="#games">Games</a><a href="#models">Models</a><a href="#data">Data</a><a href="#paper">Experiments</a>
+<a href="#overview">Overview</a><a href="#games">Games</a><a href="#models">Models</a><a href="#data">Data</a><a href="#paper">Experiments</a><a href="#learn">Learn</a>
 </div>
 <span id="appMode" class="right" aria-live="polite"></span>
 <button id="feedStatus" aria-haspopup="dialog">Feed status</button>
@@ -47,6 +48,7 @@
 <div id="games" hidden></div>
 <div id="train" hidden></div>
 <div id="paper" hidden></div>
+<div id="learn" hidden></div>
 </main>
 <dialog id="catalogDialog"><form method="dialog"><button class="right">Close</button></form><article></article></dialog>
 <dialog id="recordingDialog" aria-labelledby="recordingTitle">

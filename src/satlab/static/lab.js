@@ -1416,7 +1416,7 @@ uv run --locked python -m satlab.lab --demo --base .local/experiment-demo --port
     show();
   }
 
-  const pages = {overview,data:features,recordings:recordingInventory,library,batch2,games,train,paper:()=>window.SatlabPaper($("#paper"),api)};
+  const pages = {overview,data:features,recordings:recordingInventory,library,batch2,games,train,paper:()=>window.SatlabPaper($("#paper"),api),learn:()=>window.SatlabLearn($("#learn"),api,meta)};
   let setup;
   async function initialize() {
     meta = await api("meta");
@@ -1490,7 +1490,7 @@ uv run --locked python -m satlab.lab --demo --base .local/experiment-demo --port
     const pane = $("#"+page);
     if (pane.dataset.ready && !["overview","recordings"].includes(page)) {
       if (page==="games") pane.restoreRoute?.();
-      if (page==="paper") pane.restoreRoute?.();
+      if (page==="paper"||page==="learn") pane.restoreRoute?.();
       if (page==="data" && routeParts().query.size) features();
       if (page==="train" && routeParts().query.has("task") && $("#trainTask")) {
         const task=routeParts().query.get("task");

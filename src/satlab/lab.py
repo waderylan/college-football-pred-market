@@ -35,6 +35,7 @@ ASSETS = {
     "replay.js": "text/javascript",
     "paper.js": "text/javascript",
     "experiments.js": "text/javascript",
+    "learn.js": "text/javascript",
 }
 
 
@@ -272,6 +273,10 @@ class Lab:
             if not (folder / "catalog.js").is_file():
                 return {"runs": [], "summary": []}
             return zoo.read_catalog(folder)
+        if path == "/api/learn":
+            from satlab.domains.cfb.learn import lessons
+
+            return lessons(self.recordings.base)
         if path == "/api/batch2/game":
             from satlab.domains.cfb.batch2 import game_predictions
 
@@ -429,6 +434,10 @@ class DemoLab:
                 "saved": [],
                 "demo": True,
             }
+        if path == "/api/learn":
+            from satlab.domains.cfb.learn import lessons
+
+            return lessons(self.recordings.base)
         raise ValueError("Historical games and model tools require the local archive")
 
 
