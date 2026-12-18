@@ -112,9 +112,9 @@ try {
         }
         Invoke-External "gcloud" @("run", "jobs", "add-iam-policy-binding", $seasonJob, "--project=$Project", "--region=$region",
             "--member=serviceAccount:$scheduler", "--role=roles/run.invoker", "--quiet")
+        $existing = @(Invoke-External "gcloud" @("scheduler", "jobs", "list", "--location=$region", "--project=$Project", "--format=value(name.basename())"))
         foreach ($name in $dispatchers.Keys) {
-            $exists = gcloud scheduler jobs describe $name --location=$region --project=$Project --format="value(name)" 2>$null
-            $verb = if ($LASTEXITCODE -eq 0 -and $exists) { "update" } else { "create" }
+            $verb = if ($existing -contains $name) { "update" } else { "create" }
             Invoke-External "gcloud" @("scheduler", "jobs", $verb, "http", $name, "--project=$Project", "--location=$region",
                 "--schedule=$($dispatchers[$name])", "--time-zone=Etc/UTC", "--http-method=POST", "--max-retry-attempts=0",
                 "--oauth-service-account-email=$scheduler", "--oauth-token-scope=https://www.googleapis.com/auth/cloud-platform",
