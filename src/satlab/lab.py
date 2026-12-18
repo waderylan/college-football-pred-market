@@ -392,6 +392,7 @@ class Recordings:
             return {"id": key}
 
     def status(self):
+        from satlab.core.cloud_capture import cloud_status
         from satlab.core.recording import listings
 
         return {
@@ -399,6 +400,7 @@ class Recordings:
             "enabled": self.demo or self.config is not None,
             "demo": self.demo,
             "failure": self.failure,
+            "cloud": cloud_status(self.base)[-30:],
         }
 
     def stop(self, key):

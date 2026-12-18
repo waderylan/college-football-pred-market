@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 from satlab.core.recording import FeedFailure, Recorder, Settings
 from satlab.markets.feeds import kalshi, market_step, polymarket
+from satlab.markets.feeds.collect import _Stream
 
 
 def _candidate():
@@ -31,6 +32,7 @@ def _candidate():
 
 def test_kalshi_recorder_checks_rules_and_invalidates_on_rate_limit(tmp_path):
     when = datetime(2026, 12, 12, 18, tzinfo=UTC)
+    start_ts = int(when.timestamp())
     candidate = _candidate()
     market = {
         "ticker": "SAMPLE",
@@ -66,6 +68,7 @@ def test_kalshi_recorder_checks_rules_and_invalidates_on_rate_limit(tmp_path):
         fetch=fetch,
         now=lambda: when + timedelta(seconds=state["tick"]),
         monotonic=lambda: state["tick"],
+        kalshi_trade_min_ts=start_ts,
     )
     game = SimpleNamespace(
         game_id="cfb-1", home_id="E-1", away_id="E-2", season=2026, kickoff=when
@@ -79,6 +82,7 @@ def test_kalshi_recorder_checks_rules_and_invalidates_on_rate_limit(tmp_path):
         state["tick"] = 60
         market["rules_primary"] = candidate["rules_text"]
         market_step(recorder, writer, {"cfb-1": game}, state["tick"])
+        assert kalshi.trades_url("SAMPLE", min_ts=start_ts) in state["calls"]
         valid = next(row for row in recorder.journal.latest() if row["kind"] == "book")
         assert valid["payload"]["yes"]["asks"] == [
             {"offer_id": "SAMPLE:no:bid:0.42", "price": "0.58", "size": "3"},
@@ -96,6 +100,31 @@ def test_kalshi_recorder_checks_rules_and_invalidates_on_rate_limit(tmp_path):
         state["tick"] = 154
         market_step(recorder, writer, {"cfb-1": game}, state["tick"])
         assert state["calls"] == calls
+
+
+def test_polymarket_retains_distinct_frames_received_at_the_same_time(
+    tmp_path, monkeypatch
+):
+    when = datetime(2026, 12, 12, 18, tzinfo=UTC)
+    monkeypatch.setattr(_Stream, "_listen", lambda self, recorder: None)
+    recorder = Recorder(tmp_path, "same-receipt-time", Settings())
+    stream = _Stream(recorder, {"101": ("0x1", "cfb-1")})
+    frame = {
+        "market": "0x1",
+        "timestamp": "1797098400000",
+        "event_type": "book",
+        "asset_id": "101",
+        "bids": [],
+        "asks": [],
+    }
+    stream._emit(("connection", when, json.dumps(frame).encode(), None))
+    frame["bids"] = [{"price": "0.42", "size": "3"}]
+    stream._emit(("connection", when, json.dumps(frame).encode(), None))
+    with recorder.journal.writer() as writer:
+        stream.drain(recorder, writer)
+    assert recorder.journal.status()["sources"]["polymarket"]["packet_count"] == 2
+    current = next(row for row in recorder.journal.latest() if row["kind"] == "book")
+    assert current["payload"]["bids"][0]["price"] == "0.42"
 
 
 def test_polymarket_trade_does_not_repair_invalidated_depth():

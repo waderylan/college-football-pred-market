@@ -82,7 +82,9 @@ def market_support(events, rows):
             key = event["source"], event["contract_id"]
             kind, body = event["kind"], event["payload"]
             if kind == "market_match":
-                matches[key] = None if event["tombstone"] else event
+                matches[key] = (
+                    None if event["tombstone"] or body.get("capture_only") else event
+                )
                 books.pop(key, None)
             elif kind == "book":
                 books[key] = None if event["tombstone"] else event
@@ -291,7 +293,7 @@ def replay(data, spec, sim, *, cancel=None, paced=False):
         elif action["kind"] == "market_match":
             if key in contracts and contracts[key]["rule_digest"] != action["digest"]:
                 sim.invalidate(key, at, "market_mapping_revised")
-            if action["tombstone"]:
+            if action["tombstone"] or action["payload"].get("capture_only"):
                 contracts.pop(key, None)
             else:
                 contracts[key] = action["payload"] | {

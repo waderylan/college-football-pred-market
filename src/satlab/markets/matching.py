@@ -93,7 +93,18 @@ def match_market(games, candidate, crosswalk, *, tolerance_minutes=30):
             push_terms=candidate["push_terms"],
             void_terms=candidate["void_terms"],
         )
-        if not contract.is_winner or contract.currency != expected_currency:
+        capture_only = candidate.get("capture_only", False)
+        if type(capture_only) is not bool:
+            return rejected("invalid_capture_scope", game_id)
+        capture_winner = (
+            capture_only
+            and contract.period == "full_game"
+            and contract.line is None
+            and contract.overtime_policy in {"include", "unverified"}
+        )
+        if (
+            not contract.is_winner and not capture_winner
+        ) or contract.currency != expected_currency:
             return rejected("unverified_market_terms", game_id)
     except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
         return rejected("missing_market_evidence")
@@ -117,6 +128,8 @@ def match_market(games, candidate, crosswalk, *, tolerance_minutes=30):
         "rules_text": rules,
         "mapping_revision": revision,
     }
+    if capture_only:
+        payload["capture_only"] = True
     return Event(
         "market_match", contract_id, payload, game_id=game_id, contract_id=contract_id
     ), None

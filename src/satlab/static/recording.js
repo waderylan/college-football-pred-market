@@ -59,8 +59,15 @@
     if (!busy) message.textContent = state.failure || (!state.enabled
       ? "Start the local dashboard with a recording config to enable live capture."
       : state.demo ? "Demo · invented data" : "Local recorder");
+    for (const row of state.cloud || []) {
+      rows.append(element("h3","Cloud capture · "+row.id+" · "+row.status));
+      if (row.last_receipt) rows.append(element("p","Last receipt · "+timestamp(row.last_receipt)));
+      if (row.synced_at) rows.append(element("p","Last sync · "+timestamp(row.synced_at)));
+      if (row.last_segment != null) rows.append(element("p","Imported through observation "+row.last_segment));
+      if (row.error) rows.append(element("p",row.error));
+    }
     if (!visible) {
-      rows.append(element("p","No recordings yet."));
+      if (!state.cloud?.length) rows.append(element("p","No recordings yet."));
       return;
     }
     rows.append(element("h3",(statusName[visible.state] || visible.state) + " · " + visible.id));

@@ -822,6 +822,12 @@ dev = [
     { name = "pytest" },
     { name = "ruff" },
 ]
+recorder = [
+    { name = "polars" },
+    { name = "pyyaml" },
+    { name = "tzdata" },
+    { name = "websockets" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -847,6 +853,12 @@ dev = [
     { name = "playwright", specifier = "==1.66.0" },
     { name = "pytest" },
     { name = "ruff" },
+]
+recorder = [
+    { name = "polars", specifier = ">=1,<2" },
+    { name = "pyyaml", specifier = ">=6,<7" },
+    { name = "tzdata" },
+    { name = "websockets", specifier = ">=15,<17" },
 ]
 
 [[package]]

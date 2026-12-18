@@ -186,6 +186,9 @@ def main() -> int:
     record_seal = recording_actions.add_parser("seal")
     record_seal.add_argument("--id", required=True)
     record_seal.add_argument("--through-seq", type=int)
+    record_import = recording_actions.add_parser("import")
+    record_import.add_argument("--bucket", required=True)
+    record_import.add_argument("--id", required=True)
     recording_replay = commands.add_parser("replay")
     replay_actions = recording_replay.add_subparsers(
         dest="replay_action", required=True
@@ -255,6 +258,11 @@ def main() -> int:
                 )
             elif args.record_action == "demo":
                 result = capture_demo(home, args.id, scenario=args.scenario)
+            elif args.record_action == "import":
+                from satlab.core.cloud_capture import import_capture
+                from satlab.core.cloud_storage import GoogleStorage
+
+                result = import_capture(home, args.id, GoogleStorage(args.bucket))
             elif args.record_action == "seal":
                 from satlab.core.sealing import seal
 

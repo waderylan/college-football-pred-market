@@ -176,6 +176,7 @@ class Recorder:
         now=utc_now,
         monotonic=time.monotonic,
         sleep=time.sleep,
+        kalshi_trade_min_ts=None,
     ):
         self.journal = Journal(home, recording_id(key))
         self.settings = settings
@@ -183,6 +184,7 @@ class Recorder:
         self.now = now
         self.monotonic = monotonic
         self.sleep = sleep
+        self.kalshi_trade_min_ts = kalshi_trade_min_ts
         self._next = {}
         self._failures = {}
         self._random = Random(key)
@@ -269,7 +271,7 @@ class Recorder:
         )
         self._commit(writer, key, raw, received, issue=failure.reason)
 
-    def run(self, slate, *, max_cycles=None):
+    def run(self, slate, *, max_cycles=None, on_cycle=None):
         from satlab.domains.cfb import espn
 
         if offline() and self.fetch is http_get:
@@ -379,6 +381,8 @@ class Recorder:
                     self._next[key] = self.monotonic() + delay
                     self._failures.pop(key, None)
                 cycles += 1
+                if on_cycle is not None and not on_cycle():
+                    break
                 if max_cycles is not None and cycles >= max_cycles:
                     break
                 if (

@@ -4,6 +4,7 @@ import json
 import os
 from collections import Counter
 from dataclasses import replace
+from itertools import count
 from queue import Empty, Full, Queue
 from threading import Event as Signal
 from threading import Thread
@@ -154,7 +155,7 @@ def _trades_step(recorder, writer, match):
     key = f"kalshi:{ticker}:trades"
     saved = writer.cursor("kalshi") or {}
     previous = saved.get(ticker, {})
-    min_ts = previous.get("min_ts")
+    min_ts = previous.get("min_ts", recorder.kalshi_trade_min_ts)
     _, raw, received, failure = recorder._fetch(
         key, kalshi.trades_url(ticker, previous.get("cursor"), min_ts=min_ts)
     )
@@ -178,7 +179,7 @@ def _trades_step(recorder, writer, match):
         updated = (
             {"min_ts": min_ts, "cursor": cursor, "high_water": high_water}
             if cursor
-            else {"min_ts": high_water or min_ts}
+            else {"min_ts": max(high_water, min_ts or 0) or None}
         )
     except (ValueError, TypeError, KeyError):
         recorder._commit(
@@ -201,6 +202,7 @@ class _Stream:
         self.bindings = bindings
         self.book = polymarket.PolymarketBook(bindings)
         self.queue = Queue(maxsize=32)
+        self.packet_numbers = count(1)
         self.stop = Signal()
         self.thread = Thread(
             target=self._listen, args=(recorder,), daemon=True, name="satlab-polymarket"
@@ -283,7 +285,7 @@ class _Stream:
                     events, issues = self.book.invalidate("malformed_book")
             recorder._commit(
                 writer,
-                "polymarket:stream",
+                f"polymarket:stream:{next(self.packet_numbers)}",
                 raw,
                 received,
                 events,
