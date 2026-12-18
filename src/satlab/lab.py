@@ -267,6 +267,17 @@ class Lab:
                 "jobs": self.jobs.history(),
                 "saved": self.saved.list_runs(),
             }
+        if path == "/api/batch2":
+            folder = self.recordings.base / "batch2/zoo"
+            if not (folder / "catalog.js").is_file():
+                return {"runs": [], "summary": []}
+            return zoo.read_catalog(folder)
+        if path == "/api/batch2/game":
+            from satlab.domains.cfb.batch2 import game_predictions
+
+            return game_predictions(
+                self.recordings.base, params["run"], number("game_id", True)
+            )
         if path == "/api/job":
             return self.jobs.get(params["id"])
         if path == "/api/profile":

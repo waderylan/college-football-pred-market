@@ -108,6 +108,14 @@ Use cross-sport expansion only after the football benchmark works. Reuse the eve
 
 ## 4. Shared modeling system
 
+### Batch 2 historical runs
+
+- **Win chance and play sequence.** Compare the existing pre-play logistic model, CatBoost, a state-only neural network, an LSTM, win-only and multi-task Transformers, and a calibrated blend. The sequence models see up to 12 play states, with prior play results shifted back one row within each game. The multi-task model predicts the current play's recorded type, scrimmage yards when known, and recorded turnovers alongside the final winner. Historical rates by down provide the play-outcome comparison.
+- **Possessions and points.** Compare fixed pace, a Weibull time-to-next-possession fit with right censoring at halftime and the end of regulation, and a Bayesian update from observed opportunities and points. Remaining possession counts use the archived drive IDs. Remaining points are measured to the final score, including overtime when it occurred.
+- **Leading passer.** Compare the existing Batch 1 fits, a team-history network, cross-team history features, and learned player identities. Candidate membership stays identical to Batch 1. A first-time starter at a destination can be assigned to the unseen-player category. Prior appearances at another school do not confirm a transfer report.
+- **Tests.** Pre-play tests use 2010, 2016, 2022 and 2025, with 2020 reported separately. Passer tests reuse all eight Batch 1 evaluation seasons and both training histories. Training uses earlier eligible seasons. The blend reserves the last eligible training season to fit its weights and calibration. Pre-play scores weight games equally and report paired ranges from resampling weeks. Historical play sequences are reconstructed, so these runs do not measure live feed timing or trading performance.
+- **Local artifacts.** In order, run `python -m satlab.domains.cfb.batch2_features`, `python -m satlab.domains.cfb.batch2_tabular`, `python -m satlab.domains.cfb.batch2_players`, `python -m satlab.domains.cfb.batch2_sequences --device cuda`, and `python -m satlab.domains.cfb.batch2 publish` from the repository root. Use the locked `gpu` extra for the neural training and for `python -m satlab.domains.cfb.batch2 replay`. The sequence runner also accepts `--device cpu`. The published model zoo and held-out forecasts are under `.local/batch2/`. Open **Models → Batch 2 results** on the localhost dashboard for the scores and game-level predictions.
+
 ### Forecast interface
 
 - Require a game ID, decision timestamp, forecast horizon, model version, and input snapshot ID. Return a distribution, uncertainty estimate, and reason for any missing prediction.

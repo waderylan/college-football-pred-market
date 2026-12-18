@@ -69,7 +69,7 @@
   const href = (page,params={}) => "#"+page+(Object.keys(params).length?"?"+new URLSearchParams(params):"");
   const viewNav = (items,active) => `<div class="section-nav">${items.map(([key,label])=>
     `<a href="#${key}" ${key===active?'aria-current="page"':""}>${label}</a>`).join("")}</div>`;
-  const modelNav = active => viewNav([["models","Catalog"],["library","Saved models"],["train","Training runs"]],active);
+  const modelNav = active => viewNav([["models","Catalog"],["batch2","Batch 2 results"],["library","Saved models"],["train","Training runs"]],active);
   const dataNav = active => viewNav([["data","Features"],["recordings","Recordings & feeds"]],active);
 
   async function overview() {
@@ -1306,7 +1306,117 @@ uv run --locked python -m satlab.lab --demo --base .local/experiment-demo --port
       </section>`;
   }
 
-  const pages = {overview,data:features,recordings:recordingInventory,library,games,train,paper:()=>window.SatlabPaper($("#paper"),api)};
+  async function batch2() {
+    const pane=$("#batch2");
+    pane.innerHTML=heading("Models")+modelNav("batch2")+`<section><h2>Batch 2 results</h2>
+      <p>Tests on past games and plays. Each model was fitted on earlier seasons. The 2020 season is reported separately.</p>
+      <div id="batch2Body">${loading}</div></section>`;
+    if(meta.demo) {
+      $("#batch2Body").innerHTML="<p>Batch 2 was trained on the historical archive. Open the main dashboard to see its results.</p>";
+      return;
+    }
+    const catalog=await api("batch2");
+    const labels={
+      state_mlp:"Game-state neural network",play_lstm:"Recent plays (LSTM)",win_transformer:"Win chance Transformer",
+      multitask_transformer:"Multi-task Transformer",calibrated_ensemble:"Calibrated model blend",
+      prior_logistic:"Existing win chance model",historical_play_rates:"Historical play averages",
+      catboost:"Game-state CatBoost",fixed_pace:"Fixed pace",possession_survival:"Time until next possession",
+      bayesian_online:"Updated pace and scoring rates",r02_team_neural:"Team history network",
+      r02_cross_history:"Prior teams network",r02_player_embedding:"Player identity network"
+    };
+    const name=code=>labels[code]||modelLabel(code);
+    const metrics={
+      log_loss:"Win chance log loss",brier:"Brier score",ece:"Calibration error",
+      play_type_log_loss:"Play type log loss",yards_mae:"Yards error",turnover_average_precision:"Turnover average precision",
+      next_drive_brier:"Next possession Brier score",remaining_drives_mae:"Remaining possessions error",
+      remaining_total_mae:"Remaining points error"
+    };
+    if(!catalog.runs.length) {
+      $("#batch2Body").innerHTML="<p>No Batch 2 results have been saved in this workspace.</p>";
+      return;
+    }
+    $("#batch2Body").innerHTML=`<div class="row filters">
+      ${select("batch2Task","Prediction",["in_game","passer"],"in_game",v=>v==="in_game"?"Win chances and plays":"First-half leading passer")}
+      ${select("batch2Season","Test season",["",...new Set(catalog.runs.map(r=>r.season).sort((a,b)=>b-a))],"",v=>v===""?"Average across eras":v===2020?"2020 (stress test)":v)}
+      ${select("batch2Metric","Score",Object.keys(metrics),"log_loss",v=>metrics[v])}</div>
+      <p id="batch2MetricHelp"></p><div id="batch2Scores"></div><div id="batch2Run"></div>`;
+    let generation=0;
+    function show() {
+      generation++;
+      const task=$("#batch2Task").value, season=$("#batch2Season").value, metric=$("#batch2Metric").value;
+      $("#batch2MetricHelp").textContent=metric==="turnover_average_precision"?
+        "Higher is better. This score measures how well the model ranks rare turnovers.":
+        metric==="log_loss"||metric==="brier"?"Lower is better. These scores penalize inaccurate probabilities.":"Lower is better.";
+      const rows=(season?catalog.runs:catalog.summary).filter(row=>row.task===task &&
+        (!season||row.season===Number(season)) && Number.isFinite(row.metrics[metric]))
+        .sort((a,b)=>(metric==="turnover_average_precision"?-1:1)*(a.metrics[metric]-b.metrics[metric]));
+      $("#batch2Scores").innerHTML=table(["Model","Training history",task==="passer"&&metric==="log_loss"?"Passer log loss":metrics[metric],season?"Games":"Test seasons"], rows.map(row=>[
+        row.id?`<button data-batch2-run="${esc(row.id)}">${esc(name(row.model))}</button>`:esc(name(row.model)),
+        row.pool==="recent"?"Last three eligible seasons":"Full history",
+        Number(row.metrics[metric]).toFixed(4),season?fmt(row.eval_games):esc(row.seasons.join(", "))
+      ]));
+      $("#batch2Run").replaceChildren();
+    }
+    $("#batch2Task").onchange=()=>{
+      const passer=$("#batch2Task").value==="passer";
+      for(const option of $("#batch2Metric").options) {
+        option.disabled=passer && !["log_loss","brier","ece"].includes(option.value);
+        if(option.value==="log_loss") option.textContent=passer?"Passer log loss":metrics.log_loss;
+      }
+      $("#batch2Metric").value="log_loss";
+      show();
+    };
+    $("#batch2Season").onchange=$("#batch2Metric").onchange=show;
+    $("#batch2Scores").onclick=async event=>{
+      const button=event.target.closest("[data-batch2-run]");
+      if(!button) return;
+      const ticket=++generation;
+      const row=catalog.runs.find(run=>run.id===button.dataset.batch2Run);
+      const target=$("#batch2Run");
+      target.innerHTML=`<h3>${esc(name(row.model))} · ${row.season}</h3>${stats([
+        ["Training seasons",row.train_seasons.join(", ")],["Test games",row.eval_games],
+        ["Test observations",row.eval_rows],["Training device",row.device||"CPU"]
+      ])}${row.task==="in_game"&&row.ci?`<p>Log loss compared with the existing model: ${Number(-row.gain).toFixed(4)} change.
+        The range from resampling weeks was ${[-row.ci[1],-row.ci[0]].map(x=>Number(x).toFixed(4)).join(" to ")}.</p>`:""}
+        <details><summary>Training settings and scores</summary><pre>${esc(JSON.stringify({inputs:row.features,settings:row.parameters,scores:row.metrics,coverage:row.coverage},null,2))}</pre></details>
+        ${row.situations?`<details><summary>Scores by game situation</summary>${table(["Situation","Games","Plays","Win chance log loss"],
+          Object.entries(row.situations).map(([code,value])=>[
+            {first_half:"First half",second_half:"Second half",final_five_close:"Final five minutes, within one score"}[code],
+            fmt(value.games),fmt(value.plays),value.log_loss.toFixed(4)
+          ]))}</details>`:""}
+        <div id="batch2GamePicker"></div><div id="batch2Predictions"></div>`;
+      if(row.task!=="in_game") return;
+      try {
+        const games=(await api("games",{season:row.season})).filter(g=>g.plays>0);
+        if(ticket!==generation || !games.length) return;
+        $("#batch2GamePicker").innerHTML=select("batch2Game","Game",["",...games.map(g=>g.game_id)],"",
+          id=>id===""?"Choose a game":games.find(g=>g.game_id===id).away+" at "+games.find(g=>g.game_id===id).home);
+        $("#batch2Game").onchange=async event=>{
+          const game=event.target.value, current=++generation, detail=$("#batch2Predictions");
+          detail.replaceChildren();
+          if(!game) return;
+          try {
+            const result=await api("batch2/game",{run:row.id,game_id:game});
+            if(current!==generation) return;
+            const extra=[
+              ["predicted_yards","Expected yards",v=>Number(v).toFixed(1)],
+              ["turnover_probability","Turnover chance",v=>(100*v).toFixed(1)+"%"],
+              ["prediction_drives","Remaining possessions",v=>Number(v).toFixed(1)],
+              ["prediction_home_points","Home points left",v=>Number(v).toFixed(1)],
+              ["prediction_away_points","Away points left",v=>Number(v).toFixed(1)]
+            ].filter(([key])=>result.rows.length && key in result.rows[0]);
+            detail.innerHTML=`<p><a href="${esc(href("games",{mode:"archive",season:row.season,game}))}">Open the play-by-play viewer</a></p>`+
+              table(["Play","Home win chance",...extra.map(([,label])=>label)],result.rows.map(play=>[
+                play.game_play_number,(100*play.probability).toFixed(1)+"%",...extra.map(([key,,format])=>format(play[key]))
+              ]));
+          } catch(e) { if(current===generation) detail.innerHTML=error(e); }
+        };
+      } catch(e) { if(ticket===generation) $("#batch2GamePicker").innerHTML=error(e); }
+    };
+    show();
+  }
+
+  const pages = {overview,data:features,recordings:recordingInventory,library,batch2,games,train,paper:()=>window.SatlabPaper($("#paper"),api)};
   let setup;
   async function initialize() {
     meta = await api("meta");
@@ -1368,7 +1478,7 @@ uv run --locked python -m satlab.lab --demo --base .local/experiment-demo --port
   async function route() {
     const requested = routeParts().page;
     const page = Object.hasOwn(pages,requested) || requested === "models" ? requested : "overview";
-    const group = ["library","train"].includes(page)?"models":page==="recordings"?"data":page;
+    const group = ["library","train","batch2"].includes(page)?"models":page==="recordings"?"data":page;
     if(page!=="games") $("#games").suspend?.();
     document.querySelectorAll("main > div").forEach(pane=>pane.hidden=pane.id!==page);
     document.querySelectorAll("#workspace a").forEach(a => {

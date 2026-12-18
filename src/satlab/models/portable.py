@@ -139,6 +139,10 @@ def fit(
 
 def _predict(state, frame):
     algorithm = state["algorithm"]
+    if algorithm == "player_embedding":
+        from satlab.models import player_embedding
+
+        return player_embedding.predict(state, frame)
     if algorithm == "mean":
         return np.full(frame.height, state["constant"])
     if algorithm == "stack":
