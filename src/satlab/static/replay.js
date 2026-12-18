@@ -1,7 +1,7 @@
 "use strict";
 
 window.mountRecordingReplay = function(root) {
-  root.innerHTML = '<section><h2>Replay a recording</h2><p>Choose a sealed recording and a matchup.</p>' +
+  root.innerHTML = '<section><h2>Replay recorded games</h2><p>Choose a recording and matchup to see what was known at each moment.</p>' +
     '<div class="row"><label>Recording<select id="replayRecording"></select></label>' +
     '<label>Game<select id="replayGame"></select></label></div>' +
     '<p id="replayStatus" role="status"></p><div id="replayControls" hidden>' +
@@ -18,6 +18,7 @@ window.mountRecordingReplay = function(root) {
     '<ul id="replayPlays"></ul></div></section>';
   const $ = id => root.querySelector("#" + id);
   let sessions = [], frames = [], index = 0, generation = 0, timer, playing = false;
+  let restore = null;
   let seekTimer, pendingView;
   const visited = new Map();
   async function fetchJSON(path, args = {}, signal) {
@@ -34,11 +35,31 @@ window.mountRecordingReplay = function(root) {
     const session = sessions[Number($("replayRecording").value)];
     return {recording:session.recording,snapshot:session.snapshot};
   }
+  function updateURL() {
+    if (!$("replayRecording").value || !location.hash.startsWith("#games?")) return;
+    const query=new URLSearchParams({mode:"replay",...scope()});
+    if ($("replayGame").value) query.set("game",$("replayGame").value);
+    history.replaceState(null,"","#games?"+query);
+  }
+  root.restoreRoute = async query=>{
+    restore=query;
+    const match=sessions.findIndex(s=>s.recording===query.get("recording") && s.snapshot===query.get("snapshot"));
+    if(match<0) return;
+    if ($("replayRecording").value!==String(match)) {
+      $("replayRecording").value=String(match);
+      await $("replayRecording").onchange();
+    }
+    if(query.has("game") && $("replayGame").value!==query.get("game")) {
+      $("replayGame").value=query.get("game");
+      if($("replayGame").value) await $("replayGame").onchange();
+    }
+  };
   function stop() {
     playing = false;
     $("replayRun").textContent = "Play";
     clearTimeout(timer);
   }
+  root.pauseReplay=stop;
   function cancelSeek() {
     clearTimeout(seekTimer);
     pendingView?.abort();
@@ -174,6 +195,7 @@ window.mountRecordingReplay = function(root) {
     $("replayControls").hidden=true;
     select($("replayGame"),"Choose a game",[]);
     if ($("replayRecording").value==="") return;
+    updateURL();
     try {
       const data=await fetchJSON("games",scope());
       if(ticket!==generation) return;
@@ -185,6 +207,7 @@ window.mountRecordingReplay = function(root) {
     const ticket=++generation;
     $("replayControls").hidden=true;
     if (!$("replayGame").value) return;
+    updateURL();
     try {
       const data=await fetchJSON("frames",{...scope(),game:$("replayGame").value});
       if(ticket!==generation) return;
@@ -198,8 +221,9 @@ window.mountRecordingReplay = function(root) {
   };
   fetchJSON("recordings").then(data=>{
     sessions=data.recordings;
-    select($("replayRecording"),"Choose a recording",sessions.map((s,i)=>[String(i),s.recording+" · "+s.snapshot.slice(0,8)]));
+    select($("replayRecording"),"Choose a recording",sessions.map((s,i)=>[String(i),s.recording+(sessions.filter(r=>r.recording===s.recording).length>1?" · version "+s.snapshot.slice(0,8):"")]));
     select($("replayGame"),"Choose a game",[]);
-    if (!sessions.length) $("replayStatus").textContent="No sealed recordings yet. Seal a recording with the CLI.";
+    if (!sessions.length) $("replayStatus").innerHTML='No recordings ready to replay. <a href="#recordings">Open recording setup</a>.';
+    else if (restore) root.restoreRoute(restore);
   }).catch(e=>{$("replayStatus").textContent=e.message;});
 };

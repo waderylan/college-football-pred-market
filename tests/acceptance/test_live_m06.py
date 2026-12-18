@@ -133,13 +133,28 @@ def test_live_experiment_dashboard(tmp_path):
         try:
             with sync_playwright() as pw, pw.chromium.launch() as browser:
                 page = browser.new_page()
-                page.goto(f"http://127.0.0.1:{server.server_port}/#paper")
+                page.goto(f"http://127.0.0.1:{server.server_port}/")
+                expect(
+                    page.get_by_role("heading", name="Research workspace")
+                ).to_be_visible()
+                expect(page.locator("#appMode")).to_have_text("Synthetic demo")
+                expect(page.locator("#overviewCoverage")).to_contain_text(
+                    "Recordings ready to replay"
+                )
+                page.get_by_role("link", name="Manage recordings & feeds").click()
+                expect(page.locator("#recordingInventory")).to_contain_text("demo01")
+                page.get_by_role("link", name="Experiment", exact=True).click()
                 page.get_by_label("Fixture winner alternate", exact=False).check()
                 expect(page.locator("#paperPreview")).to_contain_text(
                     "Sample ask $0.58"
                 )
-                page.get_by_role("button", name="Experiments", exact=True).click()
-                page.get_by_label("Test starts").fill("2026-01-01")
+                page.get_by_role(
+                    "button", name="Compare experiments", exact=True
+                ).click()
+                expect(page.get_by_label("Test starts")).to_have_value("2026-01-01")
+                expect(page.get_by_label("Test ends before")).to_have_value(
+                    "2026-01-03"
+                )
                 page.get_by_label("Test ends before").fill("2026-01-02")
                 preview = page.get_by_role("button", name="Preview combinations")
                 preview.click()
@@ -147,6 +162,11 @@ def test_live_experiment_dashboard(tmp_path):
                     "4 combinations"
                 )
                 start = page.get_by_role("button", name="Start experiment")
+                page.locator("#experimentFee").fill("0.02")
+                expect(start).to_be_disabled()
+                page.locator("#experimentFee").fill("0.01")
+                preview.click()
+                expect(start).to_be_enabled()
                 start.click()
                 page.get_by_role("button", name="Cancel experiment").click()
                 expect(page.locator("#experimentPreview")).to_have_text(
@@ -169,6 +189,24 @@ def test_live_experiment_dashboard(tmp_path):
                 page.get_by_role("button", name="Exact field state").first.click()
                 expect(page.locator("#experimentProof")).to_contain_text("game_state")
                 assert inspect(tmp_path, spec)["run_count"] == 4
+                page.goto(
+                    f"http://127.0.0.1:{server.server_port}/#paper?model={PAPER_MODEL}&name=Recorded+model&task=margin"
+                )
+                expect(page.locator("#paperEligibility")).to_contain_text(
+                    "matching recording and model"
+                )
+                expect(
+                    page.get_by_label("Fixture winner", exact=False).first
+                ).to_be_checked()
+                page.goto(
+                    f"http://127.0.0.1:{server.server_port}/#paper?model=absent&name=Unrecorded+model&task=margin"
+                )
+                expect(page.locator("#paperEligibility")).to_contain_text(
+                    "No recording contains forecasts from this exact model"
+                )
+                expect(
+                    page.get_by_role("button", name="Start simulation")
+                ).to_be_disabled()
         finally:
             server.shutdown()
             worker.join()

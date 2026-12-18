@@ -55,3 +55,50 @@ const modelPurpose = {
 for (const [id,purpose] of Object.entries(modelPurpose)) {
   if (window.MODEL_INFO[id]) window.MODEL_INFO[id].purpose = purpose;
 }
+
+window.FEATURE_INFO = {
+  home_field:["Home-field advantage","Indicator: 1 for a home site, 0 for a neutral site."],
+  elo_margin:["Elo rating difference","Home minus away team Elo rating, divided by 20."],
+  rolling5_margin:["Recent scoring margin difference","Difference between the teams’ average scoring margins over their last five games (points)."],
+  bayes_home_points:["Expected home points (ratings)","Estimated home scoring from team offense and opposing defense ratings (points)."],
+  bayes_away_points:["Expected away points (ratings)","Estimated away scoring from team offense and opposing defense ratings (points)."],
+  bayes_margin:["Expected scoring margin (ratings)","Expected home points minus expected away points."],
+  graph_margin:["Schedule-based margin","Margin estimated from past results across the schedule network."],
+  matrix_factor_margin:["Matchup-based margin","Margin estimated from a low-rank model of past matchups."],
+  neutral:["Neutral site","Indicator for a game played at a neutral site."],
+  interconference:["Different conferences","Indicator that teams come from different conferences."],
+  field_position:["Starting field position","Yards from the offense’s own goal line at the start of the drive."],
+  field_bucket:["Starting field-position band","Ten-yard band of the starting field position, counted from the offense’s own goal line."],
+  period:["Starting quarter","Quarter at the start of the drive."],
+  game_seconds_remaining:["Game time remaining","Seconds left in regulation at the start of the drive."],
+  home_on_offense:["Home team on offense","Indicator that the home team starts the drive on offense."],
+  offense_lead:["Offense scoring lead","Offense score minus opponent score at drive start (points)."],
+  carry_probability:["Recent-leader probability","Baseline probability based on past first-half passing leaders."],
+  unknown_candidate:["Previously unseen passer","Indicator for the candidate representing passers outside the known history."],
+  first_half_attempt_share:["First-half attempt share","Candidate’s share of past team first-half passing attempts (0–1)."],
+  prior_attempts:["Prior first-half attempts","Count of the candidate’s first-half passing attempts in the available history."],
+  recent_primary_count:["Previous games as leading passer","Count of games in the history in which the candidate led first-half attempts."],
+  days_since_attempt:["Days since last pass attempt","Elapsed days since the candidate’s last recorded attempt, or the configured age limit."],
+  observed_team_games:["Team games in history","Number of observed team games in the player-history window."],
+  yards_per_attempt_shrunk:["Estimated yards per attempt","Candidate’s prior passing yards per attempt, smoothed towards a league prior."],
+  completion_rate_shrunk:["Estimated completion rate","Candidate’s prior completion rate, smoothed towards a league prior (0–1)."],
+  replacement_yards_per_attempt:["Other passers’ yards per attempt","Weighted average estimated yards per attempt of other candidates."],
+  replacement_completion_rate:["Other passers’ completion rate","Weighted average estimated completion rate of other candidates (0–1)."],
+  yards_per_attempt_above_replacement:["Yards per attempt above other passers","Candidate’s estimated yards per attempt minus the weighted estimate for alternatives."]
+};
+for (const side of ["home","away"]) {
+  const team=side==="home"?"Home":"Away";
+  for(const [family,description] of [["raw","Recent offensive and opposing defensive moving averages"],["adjusted","Opponent-adjusted offensive and defensive ratings"]]) {
+    const title=family==="raw"?"Raw":"Adjusted";
+    window.FEATURE_INFO[`${family}_pass_${side}`]=[`${team} ${title.toLowerCase()} passing efficiency`,`${description} for passing (yards per attempt).`];
+    window.FEATURE_INFO[`${family}_rush_${side}`]=[`${team} ${title.toLowerCase()} rushing efficiency`,`${description} for rushing (yards per attempt).`];
+    window.FEATURE_INFO[`${family}_pass_rush_${side}`]=[`${team} ${title.toLowerCase()} passing × rushing`,`Product of passing and rushing efficiency deviations from their respective priors.`];
+  }
+}
+for(const [side,title] of [["home","Home"],["away","Away"],["offense","Offense"],["defense","Opponent"]]) {
+  window.FEATURE_INFO[`${side}_prior_pace`]=[`${title} prior game pace`,"Average combined possessions per regulation game in the available history."];
+  window.FEATURE_INFO[`${side}_points_per_drive`]=[`${title} points per drive`,"Average regulation points scored per offensive drive in the available history."];
+  window.FEATURE_INFO[`${side}_allowed_per_drive`]=[`${title} points allowed per drive`,"Average regulation points allowed per defensive drive in the available history."];
+  window.FEATURE_INFO[`${side}_prior_games`]=[`${title} prior games`,"Count of complete regulation games in the available history."];
+}
+window.featureLabel = key => window.FEATURE_INFO[key]?.[0] || key.replaceAll("_"," ");

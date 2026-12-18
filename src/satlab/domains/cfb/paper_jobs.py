@@ -1,9 +1,11 @@
 """Local, bounded worker for sealed paper replays."""
 
+from datetime import timedelta
 from threading import Event, Lock, Thread
 from uuid import uuid4
 
 from satlab.core.sealing import load
+from satlab.core.store import timestamp
 from satlab.domains.cfb.paper_replay import config_spec, model_cards, run
 
 
@@ -15,7 +17,26 @@ class PaperJobs:
 
     def models(self, recording, snapshot):
         manifest, data = load(self.home, recording, snapshot)
-        return {"models": model_cards(data), "provenance": manifest["provenance"]}
+        games = {}
+        for event in data["events"]:
+            if (
+                event["kind"] in ("game", "game_state")
+                and not event["tombstone"]
+                and event["payload"].get("kickoff")
+            ):
+                games.setdefault(
+                    event["game_id"],
+                    timestamp(event["payload"]["kickoff"], "kickoff").date(),
+                )
+        return {
+            "models": model_cards(data),
+            "provenance": manifest["provenance"],
+            "games": len(games),
+            "test_start": min(games.values()).isoformat() if games else None,
+            "test_end": (max(games.values()) + timedelta(days=1)).isoformat()
+            if games
+            else None,
+        }
 
     def start(self, spec):
         if set(spec) != {"recording", "snapshot", "config"}:

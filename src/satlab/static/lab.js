@@ -62,26 +62,113 @@
   const taskFilter = id => select(id,"Prediction task",Object.keys(meta.tasks),"margin",taskLabel);
   const heading = title => `<div class="headline"><h1>${title}</h1></div>`;
 
+  const routeParts = () => {
+    const [page,query=""] = location.hash.slice(1).split("?",2);
+    return {page,query:new URLSearchParams(query)};
+  };
+  const href = (page,params={}) => "#"+page+(Object.keys(params).length?"?"+new URLSearchParams(params):"");
+  const viewNav = (items,active) => `<div class="section-nav">${items.map(([key,label])=>
+    `<a href="#${key}" ${key===active?'aria-current="page"':""}>${label}</a>`).join("")}</div>`;
+  const modelNav = active => viewNav([["models","Catalog"],["library","Saved models"],["train","Training runs"]],active);
+  const dataNav = active => viewNav([["data","Features"],["recordings","Recordings & feeds"]],active);
+
+  async function overview() {
+    const root = $("#overview");
+    root.innerHTML = `<div class="headline"><h1>Research workspace</h1><p>Explore games, evaluate forecasts and simulate trading strategies.</p></div>
+      <div class="overview-grid">
+        <section><h2>Games</h2><p>${meta.demo?"Explore synthetic game recordings.":"Find historical matchups, inspect plays and follow win chances."}</p><a class="primary" href="${meta.demo?"#games?mode=replay":"#games"}">${meta.demo?"Replay recorded games":"Browse games"}</a></section>
+        <section><h2>Models</h2><p>Compare test scores and inspect trained models.</p><a class="primary" href="#models">Compare models</a><a class="text-link" href="#train">Train a model</a></section>
+        <section><h2>Experiments</h2><p>Test trading strategies using recorded games and prices.</p><a class="primary" href="#paper">Run an experiment</a></section>
+      </div><section class="coverage"><div class="row"><h2>Data availability</h2><a class="text-link right" href="#recordings">Manage recordings &amp; feeds</a></div>
+      <div id="overviewCoverage" role="status">Loading coverage…</div></section>`;
+    try {
+      const [feed,sealed] = await Promise.all([api("recordings"),api("replay/recordings")]);
+      const seasons = meta.seasons || [];
+      const archive = meta.demo ? "Demo only" : seasons.length ? `${Math.min(...seasons)}–${Math.max(...seasons)}` : "Unavailable";
+      const active = feed.sessions.find(row=>row.running);
+      $("#overviewCoverage").innerHTML = stats([["Past game seasons",archive],["Saved models",meta.saved.length],
+        ["Live recorder",active?"Recording":feed.enabled?"Ready":"Needs setup"],["Recordings ready to replay",sealed.recordings.length]])+
+        (!sealed.recordings.length?'<p>Experiments need recorded winner forecasts and market prices. <a href="#recordings">View recording setup</a>.</p>':"");
+    } catch(e) { $("#overviewCoverage").innerHTML = error(e); }
+  }
+
+  async function recordingInventory() {
+    const root = $("#recordings");
+    root.innerHTML = heading("Data")+dataNav("recordings")+`<section><div class="row"><h2>Recordings &amp; feeds</h2><button id="inventoryFeed" class="primary right">Open feed status</button></div>
+      <p>Capture observations, seal a recording, then replay the same information available at each moment.</p><div id="recordingInventory" role="status">Loading recordings…</div></section>`;
+    $("#inventoryFeed").onclick = ()=>$("#feedStatus").click();
+    try {
+      const [feed,sealed] = await Promise.all([api("recordings"),api("replay/recordings")]);
+      $("#recordingInventory").innerHTML = `<h3>Capture sessions</h3>${feed.enabled?"":'<p>Live capture requires a recording configuration when starting the local dashboard.</p>'}`+
+        (feed.sessions.length?table(["Recording","Status","Observations","Latest receipt"],feed.sessions.map(s=>[esc(s.id),esc(s.state),fmt(s.event_count),esc(s.latest_receipt)])):"<p>No capture sessions.</p>")+
+        `<h3>Recordings ready to replay</h3>${sealed.recordings.length?table(["Recording","Coverage","Actions"],sealed.recordings.map((s,index)=>[
+          esc(s.recording),`<button data-coverage="${index}">View coverage</button><div id="coverage-${index}" role="status"></div><details><summary>Version details</summary><code>${esc(s.snapshot)}</code></details>`,`<a href="${esc(href("games",{mode:"replay",recording:s.recording,snapshot:s.snapshot}))}">Replay</a> · <a href="${esc(href("paper",{recording:s.recording,snapshot:s.snapshot}))}">Experiment</a>`])):
+        '<p>No recordings ready to replay. Prepare a completed recording with <code>uv run --locked satlab record seal --id RECORDING_ID</code>.</p>'}`+
+        (!feed.demo && !sealed.recordings.length?`<details><summary>Try a separate synthetic experiment demo</summary><p>These PowerShell commands create invented game and price data in a separate local folder. Open the localhost address printed by the last command.</p><pre>$env:SATLAB_HOME = ".local/experiment-demo"
+uv run --locked satlab record demo --scenario experiment --id demo01
+uv run --locked satlab record seal --id demo01
+uv run --locked python -m satlab.lab --demo --base .local/experiment-demo --port 0</pre></details>`:"");
+      $("#recordingInventory").onclick=async event=>{
+        const index=event.target.dataset.coverage;
+        if(index===undefined) return;
+        const info=$("#coverage-"+index);
+        info.textContent="Loading…";
+        try {
+          const details=await api("paper/models",sealed.recordings[index]);
+          info.textContent=`${fmt(details.games)} games · ${details.models.length} winner models · ${details.provenance.join(", ")}`;
+        } catch(e) { info.textContent=e.message; }
+      };
+    } catch(e) { $("#recordingInventory").innerHTML = error(e); }
+  }
+
+  function library() {
+    $("#library").innerHTML = heading("Models")+modelNav("library")+`<section><div class="row"><h2>Saved models</h2><a class="primary right" href="#train">New model</a></div>
+      <p>Each saved model has a fixed test season and training configuration.</p>${meta.saved.length?table(["Model","Task","Test season","Training seasons","Actions"],meta.saved.map(r=>[
+        esc(r.name),esc(taskLabel(r.task)),esc(r.season),esc(r.pool==="recent"?"Last three seasons":"Full history"),`<button data-view="${esc(r.saved_id)}">View evaluation</button> · <a href="${esc(href("paper",{model:r.sha256||"",name:r.name,task:r.task}))}">Use in an experiment</a>`])):
+        '<p>Save a completed training run to add it to this library.</p><a href="#train">Open training runs</a>'}</section>`;
+  }
+
   function features() {
-    $("#data").innerHTML = heading("Feature explorer") +
+    if (meta.demo) { $("#data").innerHTML=heading("Data")+dataNav("data")+'<section><h2>Features</h2><p>The demo contains synthetic recorded games. Feature analysis requires the historical archive.</p><a href="#recordings">View recorded games</a></section>'; return; }
+    $("#data").innerHTML = heading("Data") + dataNav("data") + `<h2>Feature explorer</h2><p>Inspect feature coverage and distributions for a prediction target.</p>`+
       `<div class="row filters">${taskFilter("profileTask")}<div id="variable"></div>
       ${select("profileYear","Season",["",...meta.seasons.slice().reverse()],"",v=>v||"All seasons")}
       ${teamFilter("profileTeam")}</div><div id="profile"></div>`;
     function refresh(reset) {
       const task = $("#profileTask").value;
-      if (reset) $("#variable").innerHTML = select("feature","Feature",meta.tasks[task].features,null,readable);
-      load("#profile","profile",{task,feature:$("#feature").value,season:$("#profileYear").value,
+      if (reset) $("#variable").innerHTML = select("feature","Feature",meta.tasks[task].features,null,window.featureLabel);
+      return load("#profile","profile",{task,feature:$("#feature").value,season:$("#profileYear").value,
         team:$("#profileTeam").value},profile);
     }
-    $("#data").onchange = e => refresh(e.target.id === "profileTask");
-    $("#data").onclick = e => {
+    function rememberFeature() {
+      const params={task:$("#profileTask").value,feature:$("#feature").value};
+      if($("#profileYear").value) params.season=$("#profileYear").value;
+      if($("#profileTeam").value) params.team=$("#profileTeam").value;
+      history.replaceState(null,"",href("data",params));
+    }
+    $("#data").onchange = async e => {
+      const request=refresh(e.target.id === "profileTask"); rememberFeature();
+      if (e.target.id==="feature" && innerWidth<=800) { await request; $("#featureDetail")?.scrollIntoView({block:"start"}); }
+    };
+    $("#data").onclick = async e => {
       if (e.target.dataset.feature) {
         $("#feature").value = e.target.dataset.feature;
-        refresh(false);
-        $("#feature").focus();
+        const request=refresh(false);
+        rememberFeature();
+        await request;
+        $("#featureDetail")?.focus({preventScroll:true});
+        if(innerWidth<=800) $("#featureDetail")?.scrollIntoView({block:"start"});
       }
     };
+    const query = routeParts().query;
+    if (meta.tasks[query.get("task")]) $("#profileTask").value = query.get("task");
+    if(meta.seasons.includes(Number(query.get("season")))) $("#profileYear").value=query.get("season");
+    if(meta.teams.some(t=>String(t.id)===query.get("team"))) $("#profileTeam").value=query.get("team");
     refresh(true);
+    if (meta.tasks[$("#profileTask").value].features.includes(query.get("feature"))) {
+      $("#feature").value = query.get("feature");
+      refresh(false);
+    }
   }
 
   function bars(rows) {
@@ -95,20 +182,23 @@
     const bins = p.histogram.map(b => ({label:fmt(b.low)+" – "+fmt(b.high),n:b.n}));
     const max = Math.max(1,...bins.map(r => r.n));
     const variable = $("#feature").value;
-    return stats([["Rows",p.rows],["Games",p.games],["Missing",p.missing],["Mean",p.mean],["Median",p.median],
+    const description = window.FEATURE_INFO[variable]?.[1] || "";
+    const directory = `<section id="featureDirectory"><h2>Available features</h2><p>Select a feature to inspect its values and coverage.</p>
+      ${table(["Feature","Missing","Mean","Std. dev.","Target correlation"],p.features.map(f =>
+        [`<button data-feature="${esc(f.name)}" ${f.name===variable?'aria-current="true"':""}>${esc(window.featureLabel(f.name))}</button>`,fmt(f.missing),fmt(f.mean),fmt(f.std),fmt(f.correlation)]))}</section>`;
+    return `<div class="feature-profile"><div>${directory}</div><div><section id="featureDetail" tabindex="-1"><h2>${esc(window.featureLabel(variable))}</h2><p>${esc(description)}</p>
+      <p>Target: ${esc(targets[$("#profileTask").value])}. Features use information available at the prediction time.</p>
+      <details><summary>Technical feature key</summary><code>${esc(variable)}</code></details>`+
+      stats([["Rows",p.rows],["Games",p.games],["Missing",p.missing],["Mean",p.mean],["Median",p.median],
       ["Std. deviation",p.std],["Minimum",p.min],["5th percentile",p.p05],["95th percentile",p.p95],["Maximum",p.max],
       ["Target correlation",p.correlation]]) +
-      `<div class="split">
-      <section><h2>${esc(readable(variable))}</h2><p>Rows per bin</p>
+      `<h3>Distribution</h3><p>Rows per bin</p>
       ${bins.length ? `<div class="hist">${bins.map((b,i) =>
         `<button aria-label="${esc(b.label)} · ${fmt(b.n)} rows" style="height:${Math.max(1,b.n*100/max)}%"><span style="left:${i<bins.length/2?"0":"auto"}">${esc(b.label)} · ${fmt(b.n)}</span></button>`
       ).join("")}</div><div class="row"><span>${fmt(p.histogram[0].low)}</span><span class="right">${fmt(p.histogram.at(-1).high)}</span></div>
       <details><summary>Bin counts</summary>${bars(bins)}</details>` : "<p>No observations.</p>"}</section>
       <section><h2>Season breakdown</h2>${records(p.by_season)}</section>
-      <section><h2>Feature statistics</h2><p>Select a feature to plot its distribution.</p>
-      ${table(["Feature","Missing","Mean","Std. dev.","Target correlation"],p.features.map(f =>
-        [`<button data-feature="${esc(f.name)}">${esc(readable(f.name))}</button>`,fmt(f.missing),fmt(f.mean),fmt(f.std),fmt(f.correlation)]))}</section>
-      <section><h2>Target · ${esc(targets[$("#profileTask").value])}</h2>${p.target_counts.length?bars(p.target_counts):"<p>Continuous target. See target correlations in the feature statistics.</p>"}</section></div>`;
+      <section><h2>Target · ${esc(targets[$("#profileTask").value])}</h2>${p.target_counts.length?bars(p.target_counts):"<p>Continuous target. See target correlations in the feature statistics.</p>"}</section></div></div>`;
   }
 
   // Absolute yard coordinates keep both end zones fixed across possessions.
@@ -277,7 +367,7 @@
       window.MODEL_INFO?.[m.model]?.label || m.name || m.model;
     const identity = m=>JSON.stringify([m.saved_id||m.model,m.pool]);
     const history = pool=>pool==="full"?"Full history":"Last three seasons";
-    let chosen = options.findIndex(m=>identity(m)===preferredModel);
+    let chosen = options.findIndex(m=>identity(m)===(routeParts().query.get("pregame")||preferredModel));
     if (chosen<0) chosen = options.findIndex(m=>m.model==="t02" && m.pool==="full");
     if (forecast?.task==="margin") {
       const savedID = params?.saved || params?.job;
@@ -307,15 +397,16 @@
       if (m.model==="elo") tags.push("Baseline");
       if (m.model===leaders(m.pool,"mae")) tags.push("Lowest historical margin error");
       if (m.model===leaders(m.pool,"brier")) tags.push("Lowest historical probability error");
-      return {purpose,inputs,tag:tags.join(" · "),error:Number.isFinite(mae)?mae.toFixed(2)+" pts":"Unavailable"};
+      return {purpose,inputs,tag:tags.join(" · "),error:Number.isFinite(mae)?mae.toFixed(2)+" pts":"Unavailable",
+        brier:Number.isFinite(run?.metrics?.brier)?run.metrics.brier.toFixed(3):"Unavailable"};
     });
     function selection() {
       const m = options[chosen];
       $("#before").innerHTML = chance("Pregame",m?.home_win);
       if (!m) return;
-      $("#currentModel").innerHTML = `<div class="row"><b>${esc(modelName(m))}</b>
+      $("#currentModel").innerHTML = `<small class="forecast-label">Pregame model</small><div class="row"><b>${esc(modelName(m))}</b>
         <button id="changeModel" class="right" aria-haspopup="dialog">Change model</button></div>
-        <p>${esc(details[chosen].purpose)}</p><small>${history(m.pool)} · ${esc(game.season)} margin error ${details[chosen].error}</small>`;
+        <p>${esc(details[chosen].purpose)}</p><small>${history(m.pool)} · ${esc(game.season)} Brier ${details[chosen].brier} · Margin MAE ${details[chosen].error}</small>`;
       $("#changeModel").onclick = ()=>{
         $("#modelHistory").value = m.pool;
         $("#modelSearch").value = "";
@@ -343,7 +434,7 @@
           <b>${esc(modelName(m))}${chosen===i?" ✓":""}</b>
           <span>${esc(purpose)}</span>
           ${tag?`<small>${esc(tag)}</small>`:""}
-          <strong>${pct}</strong><span>${esc(game.season)} margin error · ${error}</span></button>`;
+          <strong>${pct}</strong><span>${esc(game.season)} Brier · ${details[i].brier} · Margin MAE · ${error}</span></button>`;
       });
       $("#modelChoices").innerHTML = cards.join("") || "<p>No matches. Try another name or training history.</p>";
     }
@@ -363,16 +454,18 @@
     const live = data.in_game;
     let filtered, index;
     player.innerHTML = `<div class="replayGrid">
-      <div class="fieldColumn"><div id="stepper" class="row"><button id="prev">← Previous</button><span id="position"></span><button id="next">Next →</button></div>
+      <div class="fieldColumn"><div id="stepper" class="row"><button id="prev">← Previous</button><span id="position"></span><label class="play-seek-label">Jump to play<input id="playSeek" type="range" min="0" max="${plays.length-1}" value="0"></label><button id="next">Next →</button></div>
       <div id="board"></div>
       <div id="moment"><div id="fieldView"></div>
         <div id="selectedPlay" aria-live="polite"></div>
         <details id="fullDescription"><summary>Full description</summary><p></p><small id="playEpa" hidden></small></details>
+        <div id="winTimeline" class="win-timeline"><div class="row"><h3>Win probability by play</h3><span class="right">${esc(teams[0].abbr)} · in-game model</span></div>
+        <svg viewBox="0 0 300 88" role="img" aria-label="Home win probability over recorded plays"></svg></div>
       </div></div><div class="sideColumn">
       <div id="odds">
         <h2>Win chances</h2>
         <div id="currentModel"></div>
-        <div id="before"></div><div id="live" aria-live="polite"></div>
+        <div id="before"></div><small class="forecast-label">Separate model · updated each eligible snap</small><div id="live" aria-live="polite"></div>
         <details><summary>How these chances work</summary>
         <p>The pregame forecast stays fixed. A separate model trained on historical plays updates the estimate before each play in regulation.</p>
         <p>Play changes compare consecutive recorded plays from the snap offense’s perspective. Percentage points measure the difference between the two estimates.</p>
@@ -390,7 +483,7 @@
       <div id="feed" aria-label="Play feed"></div></div></div></div>
       <dialog id="modelDialog" aria-labelledby="pickTitle"><form method="dialog"><button>Close ×</button></form>
       <h2 id="pickTitle">Choose a pregame model</h2>
-      <p>Compare win chances for this game. Margin error measures how far the predicted scoring margin was off, on average, in ${esc(game.season)}. Lower is better.</p>
+      <p>Compare fixed pregame win chances. Brier score measures probability error; margin MAE measures scoring-margin error. Lower is better for both.</p>
       <div class="row" id="choiceFilters">${select("modelHistory","Training history",[...new Set(options.map(m=>m.pool))],null,history)}
       <label>Search all models<input type="search" id="modelSearch" placeholder="Name or input"></label>
       <label><input type="checkbox" id="showAllModels"> Show all</label></div>
@@ -404,11 +497,30 @@
       if (!button) return;
       chosen = Number(button.dataset.choice);
       if (!options[chosen].inspected) preferredModel = identity(options[chosen]);
+      const query = routeParts().query;
+      query.set("pregame",identity(options[chosen]));
+      window.history.replaceState(null,"","#games?"+query);
       $("#modelDialog").close();
       selection();
       $("#changeModel").focus({preventScroll:true});
     };
     let activeRow;
+    const timelineX = i=>10 + 280*i/Math.max(1,plays.length-1);
+    let timelinePath = "", preceding = false;
+    for (const [i,p] of plays.entries()) {
+      if (!Number.isFinite(p.home_win)) { preceding=false; continue; }
+      timelinePath += `${preceding?" L":" M"}${timelineX(i)} ${78-70*p.home_win}`;
+      preceding = true;
+    }
+    $("#winTimeline svg").innerHTML = `<path d="M10 8H290 M10 43H290 M10 78H290" stroke="#dfe5ec" fill="none"/>
+      <text x="10" y="7">100%</text><text x="10" y="42">50%</text><text x="10" y="87">0%</text>
+      <path d="${timelinePath}" stroke="#205dd7" fill="none" stroke-width="1.5"/><line id="timelineCursor" y1="8" y2="78" stroke="#ed4926" stroke-width="1.5"/>`;
+    $("#playSeek").oninput = event=>{
+      const target = plays[Number(event.target.value)];
+      const match = filtered.indexOf(target);
+      if (match>=0) draw(match);
+      else { player.querySelectorAll("#playList select").forEach(el=>el.value=""); filter(); draw(plays.indexOf(target)); }
+    };
     function draw(i) {
       index = i;
       const p = filtered[i];
@@ -423,6 +535,15 @@
         $("#fieldView").innerHTML = "";
         $("#selectedPlay").textContent = "No matching plays. Try another filter.";
         return;
+      }
+      const absolute = plays.indexOf(p);
+      $("#playSeek").value = absolute;
+      $("#timelineCursor").setAttribute("x1",timelineX(absolute));
+      $("#timelineCursor").setAttribute("x2",timelineX(absolute));
+      const query = routeParts().query;
+      if (routeParts().page==="games" && query.get("game")===String(game.game_id)) {
+        query.set("play",String(absolute));
+        window.history.replaceState(null,"","#games?"+query);
       }
       const summary = p.summary;
       const dir = direction(teamFor(summary.before.team_id));
@@ -466,7 +587,8 @@
         (!kind || (kind==="Scores"?p.summary.scoring:kind==="Turnovers"?p.summary.turnover:kind==="10+ yards"?p.summary.gain>=10:p.summary.action===kind)));
       $("#feed").innerHTML = filtered.map((p,i)=>
         `<button data-play="${i}">${playSummary(p)}${winChange(p,false)}</button>`).join("");
-      const match = initial ? filtered.findIndex(p=>Number.isFinite(p.home_win)) : filtered.indexOf(current);
+      const requested = routeParts().query.get("play");
+      const match = initial ? requested!==null && plays[Number(requested)]?filtered.indexOf(plays[Number(requested)]):filtered.findIndex(p=>Number.isFinite(p.home_win)) : filtered.indexOf(current);
       draw(Math.max(0,match));
     }
     player.onchange = e=>{
@@ -494,7 +616,7 @@
     if (!button) return;
     comparison = JSON.parse(button.dataset.inspect);
     delete $("#games").dataset.ready;
-    location.hash = "games";
+    location.hash = href("games",{mode:"archive",season:comparison.season,compare:JSON.stringify(comparison)});
   });
 
   function liveGames(root) {
@@ -751,8 +873,9 @@
 
   function games() {
     const root = $("#games");
+    let comparisonKey;
     root.innerHTML = `<nav class="row" id="gameModes" aria-label="Game mode">
-      <button id="liveGames" aria-pressed="false">Live</button><button id="replayGames" aria-pressed="true">Archive</button>
+      <button id="replayGames" aria-pressed="true">Past games</button><button id="liveGames" aria-pressed="false">Live</button>
       <button id="recordingReplay" aria-pressed="false">Replay</button></nav>
       <div id="liveMode" hidden></div><div id="replayMode"></div><div id="sealedMode" hidden></div>`;
     let showLive;
@@ -769,11 +892,29 @@
         $("#sealedMode").dataset.ready = "true";
       }
       showLive?.(live);
+      if(!sealed) $("#sealedMode").pauseReplay?.();
     }
-    $("#liveGames").onclick = ()=>mode(true);
-    $("#replayGames").onclick = ()=>mode(false);
-    $("#recordingReplay").onclick = ()=>mode(false,true);
-    replayGames();
+    root.suspend=()=>{ showLive?.(false); $("#sealedMode")?.pauseReplay?.(); };
+    root.restoreRoute = ()=>{
+      const query = routeParts().query;
+      if (query.get("mode")==="live") { mode(true); return; }
+      if (query.get("mode")==="replay") {
+        mode(false,true);
+        $("#sealedMode").restoreRoute?.(query);
+        return;
+      }
+      mode(false);
+      const key = query.get("compare") || "";
+      if (comparisonKey !== key) {
+        comparisonKey = key;
+        try { comparison = key ? JSON.parse(key) : null; } catch { comparison = null; }
+        replayGames();
+      } else root.restoreArchive?.();
+    };
+    $("#liveGames").onclick = ()=>location.hash=href("games",{mode:"live"});
+    $("#replayGames").onclick = ()=>location.hash=href("games",{mode:"archive"});
+    $("#recordingReplay").onclick = ()=>location.hash=href("games",{mode:"replay"});
+    root.restoreRoute();
   }
 
   window.drawRecordedField = (target,data) => {
@@ -793,29 +934,12 @@
     const season = comparison?.season ?? (years.includes(2025)?2025:years[0]);
     $("#replayMode").innerHTML = '<div id="comparison"></div>' +
       `<div id="welcome">
-      <div class="welcomeBanner">
-        <svg viewBox="0 0 420 240" aria-hidden="true">
-          <defs><pattern id="yardGrid" width="100" height="260" patternUnits="userSpaceOnUse">
-            <path d="M0 0V260M50 0V260" stroke="white" stroke-width="2" opacity=".28"/>
-            <path d="M0 68H100M0 190H100" stroke="white" stroke-width="10" stroke-dasharray="1 9" opacity=".65"/>
-          </pattern></defs>
-          <g transform="translate(35 -10) skewX(-14)"><rect width="500" height="260" fill="url(#yardGrid)"/>
-          <g fill="#ffffff88" font-size="40" font-weight="900" text-anchor="middle">
-          <text x="100" y="236">40</text><text x="200" y="236">50</text><text x="300" y="236">40</text></g>
-          <g stroke="#fff" stroke-width="4" fill="none"><circle cx="100" cy="126" r="11"/>
-          <circle cx="100" cy="166" r="11"/><circle cx="100" cy="91" r="11"/>
-          <path d="M148 80l20 20m0 -20-20 20M191 145l20 20m0-20-20 20M272 111l20 20m0-20-20 20"/></g>
-          <path d="M116 126h100q12 0 20 -10l63 -78" stroke="#ffac51" stroke-width="5" fill="none" stroke-dasharray="10 6"/>
-          <path d="M278 40l28 -11 -5 30z" fill="#ffac51"/></g>
-        </svg>
-        <div><b>COLLEGE FOOTBALL</b><h1>Choose a game</h1>
-        <p>Explore play-by-play, final scores and model win chances.</p></div>
-      </div>
+      <div class="archive-heading"><h1>Choose a game</h1>
+        <p>Explore historical matchups, play-by-play and model win chances.</p></div>
       <div class="finder"><div id="scheduleFilters">
         <div class="searchControls">${select("gameYear","Season",years,season)}
           <div id="homeOptions"></div><div id="awayOptions"></div>
           <label class="query">School or matchup<input id="gameSearch" type="search" autocomplete="off" placeholder="Type one or both school names"></label>
-          <button class="primary" id="allGames">All games →</button>
         </div>
         <div class="row gameOptions">
           <label><input id="playsOnly" type="checkbox"> Play-by-play only</label>
@@ -824,36 +948,68 @@
         </div>
       </div>
       <div id="searchNote" role="status"></div><div id="matches"></div></div></div>
-      <div id="gamePicker" class="row filters" hidden><button id="backGames">← Choose a game</button><div id="matchPicker"></div><button id="browse">Change game ▾</button></div>
-      <div id="replay"></div><dialog id="scores"><form method="dialog"><button>Close ×</button></form><h2>All games</h2>
-      <div id="dialogFilters"></div><div id="schedule"></div></dialog>
-      <div id="game"></div>`;
-    // Move the same inputs between surfaces so selection and search always agree.
-    $("#allGames").onclick = $("#browse").onclick = ()=>{
-      $("#dialogFilters").append($("#scheduleFilters"));
-      $("#scores").showModal();
-    };
-    $("#scores").onclose = ()=>$("#welcome .finder").prepend($("#scheduleFilters"));
-    $("#backGames").onclick = ()=>{
+      <div id="gamePicker" class="row filters" hidden><button id="backGames">← Past games</button><div id="matchPicker"></div><button id="gameDetails">Game details</button><button id="browse">Change game</button></div>
+      <div id="replay"></div><div id="game"></div>`;
+    $("#browse").onclick = $("#backGames").onclick = ()=>{
+      history.pushState(null,"",href("games",archiveParams()));
       welcome();
       $("#gameSearch").focus();
+    };
+    $("#gameDetails").onclick = ()=>{
+      const first=$("#game details");
+      if(first) { first.open=true; first.scrollIntoView({block:"start"}); }
     };
     if (comparison) {
       $("#gameYear").value = comparison.season;
       $("#gameYear").disabled = true;
       $("#comparison").innerHTML = `<section class="row"><strong>${esc(comparison.name)}</strong>
-        <span>${esc(comparison.season)} holdout · ${esc(comparison.params.pool || "custom")} · games with predictions</span>
+        <span>${esc(comparison.season)} test season · games with predictions</span>
         <button class="right">Show all games ×</button></section>`;
       $("#comparison button").onclick = () => {
-        comparison = null;
-        $("#comparison").innerHTML = "";
-        $("#gameYear").disabled = false;
-        welcome();
-        refresh();
+        location.hash = href("games",{mode:"archive",season:$("#gameYear").value});
       };
     }
-    let schedule, page = 0, request = 0;
+    let schedule, selectedGame, page = 0, request = 0;
+    function archiveParams() {
+      const values = {mode:"archive",season:$("#gameYear").value};
+      if ($("#gameSearch").value) values.q = $("#gameSearch").value;
+      if ($("#homeTeam")?.value) values.home = $("#homeTeam").value;
+      if ($("#awayTeam")?.value) values.away = $("#awayTeam").value;
+      if ($("#playsOnly").checked) values.plays = "1";
+      if ($("#neutralOnly").checked) values.neutral = "1";
+      if (comparison) values.compare = JSON.stringify(comparison);
+      return values;
+    }
+    function archiveURL(game) {
+      const params = archiveParams();
+      if (game) params.game = game.game_id;
+      return href("games",params);
+    }
+    function updateArchiveRoute() {
+      const query = routeParts().query;
+      const nextSeason = query.get("season");
+      if (!comparison && years.includes(Number(nextSeason))) $("#gameYear").value = nextSeason;
+      $("#gameSearch").value = query.get("q") || "";
+      $("#playsOnly").checked = query.has("plays");
+      $("#neutralOnly").checked = query.has("neutral");
+      if (schedule && String(scheduleSeason) === $("#gameYear").value) {
+        restoreTeams(query);
+        search();
+        restoreGame(query);
+      } else refresh(query);
+    }
+    function restoreTeams(query) {
+      $("#homeTeam").value = query.get("home") || "";
+      $("#awayTeam").value = query.get("away") || "";
+    }
+    function restoreGame(query) {
+      const game = schedule?.find(g=>String(g.game_id)===query.get("game"));
+      if (game && selectedGame?.game_id!==game.game_id) showGame(game);
+      else if (!game && selectedGame) welcome();
+    }
+    let scheduleSeason;
     function welcome() {
+      selectedGame = null;
       $("#welcome").hidden = false;
       $("#gamePicker").hidden = true;
       for (const id of ["#game","#replay"]) {
@@ -873,14 +1029,13 @@
       const terms = clean($("#gameSearch").value).split(" ").filter(word=>word && !["vs","v","at","versus"].includes(word));
       const home = $("#homeTeam").value, away = $("#awayTeam").value;
       const plays = $("#playsOnly").checked, neutral = $("#neutralOnly").checked;
-      const filtered = home || away || plays || neutral || terms.length || Number($("#gameYear").value)!==season;
       const hits = schedule.filter(game=>{
         if (home && String(game.home_id)!==home || away && String(game.away_id)!==away) return false;
         if (plays && !(game.plays>0) || neutral && !game.neutral) return false;
         const names = clean(game.home+" "+game.away);
         return terms.every(word=>names.includes(word));
       });
-      const size = 6;
+      const size = 12;
       const pages = Math.ceil(hits.length/size);
       page = Math.max(0,Math.min(page,pages-1));
       const start = page*size;
@@ -892,15 +1047,14 @@
         <span>Page ${page+1} of ${pages}</span>
         <button data-step="1" ${page===pages-1?"disabled":""}>Next →</button></div>` : "";
       $("#searchNote").innerHTML = count;
-      $("#matches").innerHTML = !filtered ? "" : rows.map(g=>
-        `<button data-game="${esc(g.game_id)}"><span>${esc(g.kickoff.slice(0,10))}</span><b>${esc(g.away)} at ${esc(g.home)}</b> →</button>`).join("")+controls;
-      $("#schedule").innerHTML = `<p role="status">${count}</p>` + (rows.length ?
-        table(["Kickoff","Away at home","Score","Neutral","Plays","Drives","NCAA confirmed"],rows.map(g =>
-          [kickoff(g.kickoff),`<button data-game="${esc(g.game_id)}">▶ ${esc(g.away)} at ${esc(g.home)}</button>`,
-            `<strong>${fmt(g.away_score)} – ${fmt(g.home_score)}</strong>`,g.neutral?"Yes":"No",fmt(g.plays),fmt(g.drives),g.ncaa_confirmed?"Yes":"No"])) : "")+controls;
+      $("#matches").innerHTML = (rows.length ? table(
+        ["Kickoff","Matchup","Final score","Plays","Site"],rows.map(g=>[
+          kickoff(g.kickoff),`<button data-game="${esc(g.game_id)}">${esc(g.away)} at ${esc(g.home)} →</button>`,
+          `<strong>${fmt(g.away_score)} – ${fmt(g.home_score)}</strong>`,fmt(g.plays),g.neutral?"Neutral":"Home"])) : "<p>Try another search or season.</p>")+controls;
     }
     $("#scheduleFilters").oninput = e=>{
       page = 0;
+      history.replaceState(null,"",archiveURL());
       if (e.target.id==="gameYear") refresh();
       else search();
     };
@@ -909,9 +1063,10 @@
       $("#playsOnly").checked = $("#neutralOnly").checked = false;
       $("#homeTeam").value = $("#awayTeam").value = "";
       $("#gameYear").value = season;
+      history.replaceState(null,"",archiveURL());
       refresh();
     };
-    async function refresh() {
+    async function refresh(query) {
       const ticket = ++request;
       const home = $("#homeTeam")?.value, away = $("#awayTeam")?.value;
       page = 0;
@@ -920,17 +1075,19 @@
       teamOptions("away");
       schedule = null;
       $("#searchNote").textContent = "Loading schedule…";
-      $("#schedule").innerHTML = loading;
-      $("#matches").innerHTML = "";
+      $("#matches").innerHTML = loading;
       try {
         const list = await api("games",{season:$("#gameYear").value,...comparison?.params});
         if (ticket!==request || !root.isConnected) return;
         schedule = list;
+        scheduleSeason = $("#gameYear").value;
         teamOptions("home",home);
         teamOptions("away",away);
+        if (query) restoreTeams(query);
         search();
+        if (query) restoreGame(query);
       } catch(e) {
-        if (ticket===request && root.isConnected) $("#schedule").innerHTML = $("#searchNote").innerHTML = error(e);
+        if (ticket===request && root.isConnected) $("#matches").innerHTML = $("#searchNote").innerHTML = error(e);
       }
     }
     const root = $("#scheduleFilters");
@@ -941,7 +1098,7 @@
     $("#game").onchange = e => {
       if (e.target.id === "gamePool") $("#forecasts").innerHTML = predictionTable(e.target.value);
     };
-    $("#matches").onclick = $("#schedule").onclick = e => {
+    $("#matches").onclick = e => {
       const step = e.target.closest("[data-step]");
       if (step) {
         page += Number(step.dataset.step);
@@ -951,11 +1108,12 @@
       const button = e.target.closest("[data-game]");
       if (!button) return;
       const game = schedule.find(g=>String(g.game_id)===button.dataset.game);
-      $("#matchPicker").textContent = game.away+" at "+game.home+" · "+game.kickoff.slice(0,10);
-      $("#scores").close();
+      history.pushState(null,"",archiveURL(game));
       showGame(game);
     };
     function showGame(game) {
+      selectedGame = game;
+      $("#matchPicker").innerHTML = `<b>${esc(game.away)} at ${esc(game.home)}</b><small>${esc(game.kickoff.slice(0,10))} · Final ${fmt(game.away_score)}–${fmt(game.home_score)} (away–home)</small>`;
       $("#welcome").hidden = true;
       $("#gamePicker").hidden = false;
       window.scrollTo(0,0);
@@ -969,37 +1127,40 @@
         <p>${esc(g.kickoff)} · Game ${esc(g.game_id)} · ${g.neutral?"Neutral site":"Home site"}</p>
         ${records(box)}</details>
         <details><summary>All pregame forecasts</summary>
-        ${forecasts.length ? select("gamePool","Training pool",["","full","recent"],"",v=>v||"Both pools") +
+        ${forecasts.length ? select("gamePool","Training seasons",["","full","recent"],"",v=>v==="full"?"Full history":v==="recent"?"Last three seasons":"Both histories") +
           `<div id="forecasts">${predictionTable("")}</div>` : "<p>No out-of-sample forecasts for this season.</p>"}
         </details><details><summary>Offensive players</summary>${records(players)}</details>
         <details><summary>Drives</summary>${records(drives)}</details>
         <details><summary>Pregame margin features</summary>${stats(Object.entries(features).map(([k,v])=>[readable(k),v]))}</details>`;
       });
     }
-    refresh();
+    $("#games").restoreArchive = updateArchiveRoute;
+    updateArchiveRoute();
   }
 
   const targets = {margin:"Home scoring margin",pace:"Regulation possessions",drive:"Drive result",passer:"First-half passing leader"};
   function train() {
-    $("#train").innerHTML = heading("Train &amp; evaluate") + `<div class="split">
+    if (meta.demo) { $("#train").innerHTML=heading("Models")+modelNav("train")+'<section><h2>Training runs</h2><p>Training requires the historical archive. The demo uses synthetic forecasts.</p><a href="#paper">Try a simulated experiment</a></section>'; return; }
+    $("#train").innerHTML = heading("Models") + modelNav("train") + `<div class="split train-layout">
       <section><form id="builder">
-      <h2>New model</h2>
+      <h2>Train &amp; evaluate</h2><p>Choose the prediction task, training seasons and test season.</p>
       <div class="inputs">
       <label>Model name<input name="name" required maxlength="50" pattern="[A-Za-z0-9 ._\\-]+" title="Letters, numbers, spaces, dots, underscores and hyphens" placeholder="My first model"></label>
       ${taskFilter("trainTask")}<div id="algorithm"></div>
-      ${select("holdout","Holdout season",meta.holdouts.slice().reverse(),Math.max(...meta.holdouts))}
-      ${select("history","Training history",["full","recent"],"full",v=>v==="full"?"Full history":"Last three seasons")}
+      ${select("holdout","Test season",meta.holdouts.slice().reverse(),Math.max(...meta.holdouts))}
+      ${select("history","Training seasons",["full","recent"],"full",v=>v==="full"?"Full history":"Last three seasons")}
       </div>
       <p id="algorithmHint"></p>
       <details><summary>Advanced settings</summary>
       <label>Random seed<input type="number" name="seed" min="0" max="2147483647" required value="42"></label>
       <div class="inputs" id="params"></div></details>
-      <div class="row" id="inputHead"><h3>Input features</h3><button class="right" type="button" id="every">All</button><button id="empty" type="button">Clear</button></div>
-      <div id="choices"></div>
+      <details id="featureChoices"><summary>Input features · <span id="featureCount"></span></summary>
+      <div class="row" id="inputHead"><a id="inspectInputs" href="#data">Explore feature definitions</a><button class="right" type="button" id="every">All</button><button id="empty" type="button">Clear</button></div>
+      <div id="choices"></div></details>
       <button class="primary">Train and evaluate</button>
       <p id="trainStatus" role="status"></p></form></section>
-      <section><h2>Training history</h2><div id="jobs"></div></section></div>
-      <div id="job" tabindex="-1"></div>`;
+      <section><h2>Training runs</h2><div id="jobs"></div><div id="job" tabindex="-1"></div></section></div>
+      `;
     const form = $("#builder");
     const choices = $("#choices");
     const jobs = meta.jobs.slice();
@@ -1007,7 +1168,7 @@
     function algorithm() {
       const method = $("#estimator").value;
       $("#algorithmHint").textContent = algorithms[method]?.[1] || "";
-      for (const id of ["inputHead","choices"]) $("#"+id).hidden = Boolean(fixed[method]);
+      $("#featureChoices").hidden = Boolean(fixed[method]);
       if (fixed[method]) {
         $("#params").innerHTML = `<p>Fixed inputs · ${fixed[method].join(", ") || "No features"}</p>`;
         return;
@@ -1020,20 +1181,25 @@
     }
     function taskChanged() {
       const t = meta.tasks[$("#trainTask").value];
+      $("#inspectInputs").href = href("data",{task:$("#trainTask").value});
       $("#algorithm").innerHTML = select("estimator","Algorithm",t.algorithms,null,k=>
         algorithms[k] ? algorithms[k][0]+" ("+k+")" : readable(k));
       $("#estimator").onchange = algorithm;
       algorithm();
       choices.innerHTML = t.features.map(f =>
-        `<label><input type="checkbox" name="features" value="${esc(f)}" checked>${esc(readable(f))}</label>`).join("");
+        `<label title="${esc(window.FEATURE_INFO[f]?.[1]||"")}"><input type="checkbox" name="features" value="${esc(f)}" checked>${esc(window.featureLabel(f))}</label>`).join("");
+      countFeatures();
     }
+    const countFeatures = ()=>$("#featureCount").textContent = `${choices.querySelectorAll("input:checked").length} of ${choices.querySelectorAll("input").length} selected`;
     $("#trainTask").onchange = taskChanged;
+    choices.onchange = countFeatures;
+    if(meta.tasks[routeParts().query.get("task")]) $("#trainTask").value=routeParts().query.get("task");
     taskChanged();
     for (const id of ["every","empty"]) {
-      $("#"+id).onclick = () => choices.querySelectorAll("input").forEach(el => el.checked = id==="every");
+      $("#"+id).onclick = () => { choices.querySelectorAll("input").forEach(el => el.checked = id==="every"); countFeatures(); };
     }
 
-    const update = () => $("#jobs").innerHTML = table(["Model","Task","Holdout","Status"],jobs.map(j => [
+    const update = () => $("#jobs").innerHTML = table(["Model","Task","Test season","Status"],jobs.map(j => [
       `<button data-job="${esc(j.id)}">${esc(j.spec.name)}</button>`,esc(taskLabel(j.spec.task)),esc(j.spec.season),esc(j.status)]));
     update();
     let selected;
@@ -1114,7 +1280,8 @@
       ${job.result?`<button class="right primary" data-inspect="${esc(JSON.stringify({name:spec.name,season:spec.season,params:{job:job.id},spec:{...spec,metrics:job.result.run.metrics}}))}">Inspect games →</button>
       ${saveAction(job.id)}`:""}</div>
       <div role="status" id="saveStatus"></div>
-      <p>${esc(taskLabel(spec.task))} · ${esc(spec.algorithm)} · ${esc(spec.pool)} history · ${esc(spec.season)} holdout · ${esc(job.created_at)}</p>
+      <p>${esc(taskLabel(spec.task))} · ${esc(algorithms[spec.algorithm]?.[0]||spec.algorithm)} · ${esc(spec.pool==="recent"?"Last three seasons":"Full history")} · Test season ${esc(spec.season)}</p>
+      ${job.result?`<p><a href="${esc(href("data",{task:spec.task}))}">Inspect input features</a> · <a href="${esc(href("paper",{model:job.result.run.sha256||"",name:spec.name,task:spec.task}))}">Use in an experiment</a></p>`:""}
       <details><summary>Training configuration</summary><pre>${esc(JSON.stringify(spec,null,2))}</pre></details>`;
     if (!job.result) return `<section>${overview}${job.error ? error({message:job.error}) : ""}</section>`;
     const {run,baseline,importance} = job.result;
@@ -1126,52 +1293,39 @@
         ["Training games",run.train_games],["Evaluation rows",run.eval_rows],["Evaluation games",run.eval_games],
         ["Training cutoff",run.cutoff],["Seconds",run.seconds],["Gain",run.gain],
         ["95% gain interval",run.ci?.map(fmt).join(" to ")]])}
-      <div class="split"><div><h3>Holdout scores</h3>
+      <div class="split"><div><h3>Test scores</h3>
       ${table(["Metric","Model",baseline.model ? esc(baseline.model) : "Baseline"],
         Object.entries(run.metrics).map(([k,v])=>[esc(label(k)),fmt(v),fmt(baseline.metrics[k])]))}
       </div><div><h3>Permutation importance</h3>
       <p>Change in ${primary?esc(label(primary)):"primary loss"} after shuffling each feature. Positive values mean the model performed worse.</p>
       <div class="bars signed">${importance.map(item =>
-        `<div><span>${esc(readable(item.name))}</span><div><b class="${item.value<0?"negative":""}" style="width:${50*Math.abs(item.value)/max}%"></b></div><strong>${fmt(item.value)}</strong></div>`
+        `<div><span>${esc(window.featureLabel(item.name))}</span><div><b class="${item.value<0?"negative":""}" style="width:${50*Math.abs(item.value)/max}%"></b></div><strong>${fmt(item.value)}</strong></div>`
       ).join("")}</div></div></div>
       ${ranking(spec,run,primary)}
       <details><summary>Full evaluation and artifact metadata</summary><pre>${esc(JSON.stringify({run,baseline},null,2))}</pre></details>
       </section>`;
   }
 
-  const pages = {data:features,games,train,paper:()=>window.SatlabPaper($("#paper"),api)};
+  const pages = {overview,data:features,recordings:recordingInventory,library,games,train,paper:()=>window.SatlabPaper($("#paper"),api)};
   let setup;
   async function initialize() {
     meta = await api("meta");
     meta.teams.sort((a,b)=>a.name.localeCompare(b.name));
     meta.saved ??= [];
+    $("#appMode").textContent = meta.demo ? "Synthetic demo" : "Local research";
+    if(meta.demo && !window.ZOO?.runs?.length) $("#results").innerHTML='<section class="pad"><p>Model comparison requires the historical archive. This demo uses synthetic forecasts.</p><a href="#paper">Try a simulated experiment</a></section>';
     publishSaved();
   }
   function publishSaved() {
-    $("#savedModels").textContent = "Saved models ("+meta.saved.length+")";
     document.dispatchEvent(new CustomEvent("savedRuns",{detail:meta.saved}));
+    delete $("#library").dataset.ready;
+    delete $("#overview").dataset.ready;
   }
   function saveAction(id) {
     return meta.saved.some(r=>r.saved_id===id)
-      ? `<button class="primary" data-view="${esc(id)}">View in zoo →</button>`
-      : `<button class="primary" data-save="${esc(id)}">Save to zoo</button>`;
+      ? `<button class="primary" data-view="${esc(id)}">View saved model →</button>`
+      : `<button class="primary" data-save="${esc(id)}">Save model</button>`;
   }
-  $("#savedModels").onclick = async () => {
-    const pane = $("article");
-    pane.innerHTML = loading;
-    $("#catalogDialog").showModal();
-    try {
-      await (setup ??= initialize());
-      pane.innerHTML = `<h2>Saved models</h2>
-        <p>Choose a model to open its holdout season and training pool. Single-season models are excluded from historical means.</p>` +
-        (meta.saved.length ? table(["Model","Task","Season","History","Seed"],meta.saved.map(r=>[
-          `<button data-view="${esc(r.saved_id)}">${esc(r.name)}</button>`,esc(taskLabel(r.task)),esc(r.season),esc(r.pool),esc(r.seed)]))
-          : "<p>Open a completed run under Train &amp; evaluate and select Save to zoo.</p>");
-    } catch(e) {
-      setup = null;
-      pane.innerHTML = error(e);
-    }
-  };
   document.addEventListener("click",async e=>{
     const button = e.target.closest("[data-save],[data-view]");
     if (!button) return;
@@ -1212,22 +1366,33 @@
     }
   });
   async function route() {
-    const page = Object.hasOwn(pages,location.hash.slice(1)) ? location.hash.slice(1) :
-      location.hash === "#models" ? "models" : "games";
+    const requested = routeParts().page;
+    const page = Object.hasOwn(pages,requested) || requested === "models" ? requested : "overview";
+    const group = ["library","train"].includes(page)?"models":page==="recordings"?"data":page;
+    if(page!=="games") $("#games").suspend?.();
+    document.querySelectorAll("main > div").forEach(pane=>pane.hidden=pane.id!==page);
     document.querySelectorAll("#workspace a").forEach(a => {
-      const active = a.hash === "#"+page;
-      $(a.hash).hidden = !active;
+      const active = a.hash === "#"+group;
       a.setAttribute("aria-current",active ? "page" : "false");
     });
     window.scrollTo(0,0);
     if (page === "models") return;
     const pane = $("#"+page);
-    if (pane.dataset.ready) return;
+    if (pane.dataset.ready && !["overview","recordings"].includes(page)) {
+      if (page==="games") pane.restoreRoute?.();
+      if (page==="paper") pane.restoreRoute?.();
+      if (page==="data" && routeParts().query.size) features();
+      if (page==="train" && routeParts().query.has("task") && $("#trainTask")) {
+        const task=routeParts().query.get("task");
+        if(meta.tasks[task]) { $("#trainTask").value=task; $("#trainTask").dispatchEvent(new Event("change")); }
+      }
+      return;
+    }
     pane.innerHTML = loading;
     try {
       await (setup ??= initialize());
-      if (pane.dataset.ready) return;
-      pages[page]();
+      if (pane.dataset.ready && !["overview","recordings"].includes(page)) return;
+      await pages[page]();
       pane.dataset.ready = "true";
     } catch(e) {
       setup = null;

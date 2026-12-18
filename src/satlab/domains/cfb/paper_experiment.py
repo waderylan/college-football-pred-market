@@ -5,6 +5,7 @@ import sqlite3
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from datetime import UTC, datetime
 from decimal import Decimal
 from itertools import combinations
 from pathlib import Path
@@ -315,6 +316,74 @@ def _artifact(home, key):
     ):
         raise ValueError("Invalid experiment ID")
     return Path(home) / "paper-experiments" / (key + ".json")
+
+
+def _read_artifact(path):
+    if path.parent.is_symlink() or path.is_symlink():
+        raise ValueError("Invalid saved experiment path")
+    return json.loads(path.read_bytes())
+
+
+def _saved_comparison(path, body):
+    if (
+        not isinstance(body, dict)
+        or body.get("id") != path.stem
+        or body.get("simulated") is not True
+        or body.get("status") not in {"complete", "cancelled", "failed"}
+        or not isinstance(body.get("runs"), list)
+        or not isinstance(body.get("plan"), dict)
+        or digest(body["plan"]) != path.stem
+    ):
+        raise ValueError("Invalid saved comparison")
+    return body
+
+
+def comparison_history(home):
+    """Discover saved comparison manifests, including partial and canceled runs."""
+    folder = Path(home) / "paper-experiments"
+    if folder.is_symlink():
+        raise ValueError("Invalid saved experiment path")
+    rows = []
+    unavailable = 0
+    for path in folder.glob("*.json"):
+        try:
+            body = _read_artifact(path)
+            # Each completed variant has its own checksummed artifact.
+            if isinstance(body, dict) and set(body) == {"result", "digest"}:
+                continue
+            body = _saved_comparison(path, body)
+            plan = body["plan"]
+            rows.append(
+                {
+                    "id": body["id"],
+                    "status": body["status"],
+                    "saved_at": datetime.fromtimestamp(path.stat().st_mtime, UTC),
+                    "recordings": [ref["recording"] for ref in plan["snapshots"]],
+                    "test_start": plan["split"]["test_start"],
+                    "test_end": plan["split"]["test_end"],
+                    "runs": len(body["runs"]),
+                    "completed": sum(
+                        row["status"] == "complete" for row in body["runs"]
+                    ),
+                }
+            )
+        except (KeyError, TypeError, ValueError, OSError):
+            unavailable += 1
+    rows.sort(key=lambda row: (row["saved_at"], row["id"]), reverse=True)
+    return {"comparisons": rows, "unavailable": unavailable}
+
+
+def saved_comparison(home, key):
+    path = _artifact(home, key)
+    body = _saved_comparison(path, _read_artifact(path))
+    for row in body["runs"]:
+        if row["status"] != "complete":
+            continue
+        result = row["result"]
+        stored = _read_artifact(_artifact(home, result["id"]))
+        if stored.get("digest") != digest(result) or stored.get("result") != result:
+            raise ValueError("Saved result checksum mismatch")
+    return body
 
 
 def _write(path, body):

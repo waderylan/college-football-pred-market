@@ -347,7 +347,7 @@ def _inspect_live_browser(browser_context, origin, journal, games, by_id, *, tic
     with journal.writer() as writer:
         for item in games:
             _write(writer, item, play_packet(by_id[item.game_id]), tick)
-    page.goto(origin)
+    page.goto(origin + "/#games")
     page.get_by_role("button", name="Live", exact=True).click()
     matches = page.locator("#liveMatchups [data-live-game]")
     expect(matches).to_have_count(3)

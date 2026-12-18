@@ -41,7 +41,7 @@ function explore(data) {
     season = focusRun?.season ?? "";
     selected = null;
     current = focusRun ?? null;
-    $("nav").innerHTML = tasks.map(t =>
+    $("#taskNav").innerHTML = tasks.map(t =>
       `<button data-task="${esc(t)}" aria-pressed="${t === key}">${esc(data.tasks[t].label)}</button>`).join("");
     render();
   }
@@ -64,7 +64,7 @@ function explore(data) {
   const swatch = row => `<i style="border-color:${color(row)};border-top-style:${dashed(row) ? "dashed" : "solid"}"></i>`;
   const stress = year => runs.some(r => r.season === year && r.stress);
   const yearName = year => year ? year + (stress(year) ? " · Stress" : "") : "Historical mean";
-  const poolName = key => ({full:"Full history",recent:"Recent history","*":"Compare both"})[key] ?? key;
+  const poolName = key => ({full:"Full history",recent:"Last three seasons","*":"Compare both"})[key] ?? key;
   const lower = () => data.metrics[metric]?.lower !== false;
 
   function render() {
@@ -89,20 +89,19 @@ function explore(data) {
     const meaning = task==="pace" && metric==="mae"
       ? "Average error in the two teams’ combined possession count." : meanings[metric] || label(metric);
     $("#metricHelp").textContent = meaning + " Select a model to see its games.";
-    $("#filters").innerHTML = select("metric","Metric",metrics,metric,label)
-      + select("pool","Training pool",pools,pool,poolName)
-      + select("season","Rank by season",["",...years],season,yearName)
+    $("#filters").innerHTML = select("metric","Evaluation metric",metrics,metric,label)
+      + select("pool","Training seasons",pools,pool,poolName)
+      + select("season","Test season",["",...years],season,yearName)
       + '<button id="reset" class="right">↺ Reset</button>';
-    $("#results").innerHTML = `<section id="trend"></section>
-      <section id="rank">
-      <div class="row pad"><h2>Leaderboard</h2><button id="all" class="right">All</button><button id="none">Clear</button><button id="export">Save CSV to zoo</button></div>
+    $("#results").innerHTML = `<section id="rank">
+      <div class="row pad"><h2>Leaderboard</h2><button id="all" class="right">Plot all</button><button id="none">Clear plot</button><button id="export">Export scores</button></div>
       <div class="scroll"><table><thead><tr><th>Plot</th><th>Model</th><th>${esc(label(metric))} ${lower()?"↓":"↑"}</th><th>Gain</th></tr></thead>
       <tbody>${rows.map((r,i) => `<tr>
       <td><input type="checkbox" data-model="${i}" aria-label="Plot ${name(r)}"></td>
       <td><button data-row="${i}" title="${esc(r.model)}">${name(r)}${r.model===data.tasks[task].baseline?" · baseline":""}
         <small>${esc(window.MODEL_INFO?.[r.model]?.purpose || r.algorithm || "")}</small></button></td>
       <td>${num(r.metrics[metric])}</td><td class="${r.gain > 0 ? "positive":""}">${signed(r.gain)}</td></tr>`).join("")}</tbody></table></div>
-      <footer>Gain in ${esc(label(data.tasks[task].primary))} vs. ${esc(title(data.tasks[task].baseline))}. Positive is better.</footer></section>`;
+      <footer>Gain in ${esc(label(data.tasks[task].primary))} vs. ${esc(title(data.tasks[task].baseline))}. Positive is better.</footer></section><section id="trend"></section>`;
     draw();
     const match = rows.find(r => r.model === current?.model && r.pool === current?.pool)
       ?? rows.find(r => r.model === current?.model) ?? rows[0];
@@ -196,6 +195,7 @@ function explore(data) {
       <p>${esc(info(row.model)?.description || run.algorithm)}</p>
       <div class="row foldActions"><strong>${esc(label(metric))} · ${num(row.metrics[metric])}</strong>
       <button class="primary right" data-inspect="${esc(JSON.stringify({season:run.season,name:title(run.model),params:run.saved_id?{saved:run.saved_id}:{task,model:run.model,pool:run.pool}}))}">Inspect ${esc(run.season)} games →</button></div>
+      <div class="row model-actions"><a href="#data?task=${encodeURIComponent(task)}">Explore features</a><a href="#train?task=${encodeURIComponent(task)}">Train a model</a><a href="#paper?${esc(new URLSearchParams({model:run.sha256||"",name:title(run.model),task}))}">Use in an experiment</a></div>
       <details><summary>All scores and uncertainty</summary>
       ${stats([...Object.entries(row.metrics).map(([k,v]) => [label(k),num(v,7)]),...gain])}
       <p>Gain measures the reduction in ${esc(label(data.tasks[task].primary))} against the baseline. The interval uses paired bootstrap samples.</p></details>
@@ -205,10 +205,33 @@ function explore(data) {
         ["Evaluation games",num(run.eval_games)],["Duration",num(run.seconds,6)+" s"],["Bytes",num(run.bytes)],["Seed",run.seed ?? data.seed]])}
       ${calibration(run.calibration)}</details>
       ${run.importance?.length ? `<details><summary>Permutation importance</summary>${stats(run.importance.map(item=>[item.name,signed(item.value)]))}</details>` : ""}
-      <details><summary>Features (${run.features.length})</summary><p>${run.features.map(esc).join(", ")}</p></details>
+      <details><summary>Features (${run.features.length})</summary><ul>${run.features.map(key=>`<li><a href="#data?task=${encodeURIComponent(task)}&amp;feature=${encodeURIComponent(key)}">${esc(window.featureLabel(key))}</a></li>`).join("")}</ul></details>
       <details><summary>Parameters</summary><pre>${esc(JSON.stringify(run.parameters,null,2))}</pre></details>
       <details><summary>Model ID, run ID and SHA-256</summary><pre>${esc(row.model)}\n${esc(run.id)}\n${esc(run.sha256)}</pre></details>`;
     if (jump) panel.focus();
+    if (jump) updateURL();
+  }
+
+  function updateURL() {
+    if (location.hash.split("?")[0]!=="#models") return;
+    const query = new URLSearchParams({task,metric,pool,season:season||"",model:current?.model||"",rowPool:current?.pool||"",fold:current?.season||""});
+    history.replaceState(null,"","#models?"+query);
+  }
+
+  function restoreURL() {
+    if (!location.hash.startsWith("#models?")) return;
+    const query = new URLSearchParams(location.hash.split("?")[1]);
+    if (tasks.includes(query.get("task")) && query.get("task")!==task) start(query.get("task"));
+    if (Object.hasOwn(data.metrics,query.get("metric"))) metric=query.get("metric");
+    const pools=unique(runs.map(r=>r.pool));
+    if (pools.includes(query.get("pool")) || query.get("pool")==="*") pool=query.get("pool");
+    season=years.includes(Number(query.get("season")))?Number(query.get("season")):"";
+    const rowPool=query.get("rowPool")||pool;
+    const match=runs.find(r=>r.model===query.get("model") && r.pool===rowPool && r.season===Number(query.get("fold")));
+    current=match || runs.find(r=>r.model===query.get("model") && (rowPool==="*"||r.pool===rowPool));
+    selected=null;
+    render();
+    if (match) inspect(match);
   }
 
   function exportScores() {
@@ -230,10 +253,12 @@ function explore(data) {
     saved = e.detail;
     refreshRuns();
     render();
+    restoreURL();
   });
   document.addEventListener("viewSaved",e=>{
     const run = e.detail;
     start(run.task,run);
+    updateURL();
     requestAnimationFrame(()=>{
       $("#rank .chosen button")?.focus({preventScroll:true});
       $("#rank .chosen")?.scrollIntoView({block:"nearest"});
@@ -258,6 +283,7 @@ function explore(data) {
       render();
     }
     document.getElementById(el.id)?.focus({preventScroll:true});
+    updateURL();
   });
 
   document.addEventListener("click", event => {
@@ -266,7 +292,8 @@ function explore(data) {
     const d = button.dataset;
     if (d.task !== undefined) {
       start(d.task);
-      $("nav [aria-pressed=true]").focus();
+      $("#taskNav [aria-pressed=true]").focus();
+      updateURL();
     }
     if (d.row !== undefined) inspect(rows[d.row],true);
     if (d.run !== undefined) inspect(runs[d.run],true);
@@ -288,4 +315,6 @@ function explore(data) {
     }
   });
   start(tasks.includes("margin") ? "margin" : tasks[0]);
+  window.addEventListener("hashchange",restoreURL);
+  restoreURL();
 }

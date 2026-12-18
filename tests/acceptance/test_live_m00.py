@@ -339,6 +339,30 @@ def test_play_summary_dashboard(play_server):
             browser.close()
 
 
+def test_archive_link_restores_play_and_pregame_model(play_server):
+    with sync_playwright() as playwright, playwright.chromium.launch() as browser:
+        page = browser.new_page()
+        page.goto(play_server + "/#games")
+        # Search results are immediately usable on the archive page.
+        page.locator(f"#matches [data-game='{GAME}']").click()
+        expect(page.locator("#selectedPlay")).to_contain_text("+7 yd")
+        page.get_by_role("button", name="Change model").click()
+        page.locator("[data-key='elo']").click()
+        page.get_by_role("slider", name="Jump to play").fill("2")
+        expect(page.locator("#selectedPlay")).to_contain_text("Interception")
+        expect(page.locator("#selectedPlay")).to_contain_text("−40.0 pp")
+        page.reload()
+        expect(page.locator("#selectedPlay")).to_contain_text("Interception")
+        expect(page.locator("#before")).to_contain_text("41.0%")
+        expect(page.get_by_role("slider", name="Jump to play")).to_have_value("2")
+        page.get_by_role("link", name="Models", exact=True).click()
+        expect(page.get_by_role("link", name="Models", exact=True)).to_have_attribute(
+            "aria-current", "page"
+        )
+        page.go_back()
+        expect(page.locator("#selectedPlay")).to_contain_text("Interception")
+
+
 def _check_dashboard(context, origin):
     page = context.new_page()
     page.set_default_timeout(3000)

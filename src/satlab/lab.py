@@ -532,6 +532,14 @@ def serve(lab, port):
                 return self._json(paper.models(params["recording"], params["snapshot"]))
             if path == "/api/paper/status":
                 return self._json(paper.status(params["job"]))
+            if path == "/api/paper/experiments":
+                from satlab.domains.cfb.paper_experiment import comparison_history
+
+                return self._json(comparison_history(lab.recordings.base))
+            if path == "/api/paper/experiment":
+                from satlab.domains.cfb.paper_experiment import saved_comparison
+
+                return self._json(saved_comparison(lab.recordings.base, params["id"]))
             if path == "/api/paper/account":
                 from satlab.markets.ledger import Ledger
 

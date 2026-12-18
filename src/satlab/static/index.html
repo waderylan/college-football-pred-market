@@ -18,19 +18,20 @@
 <body>
 <header><div class="wrap row">
 <svg width="36" height="30" viewBox="0 0 36 30" aria-hidden="true"><path fill="#ed4926" d="M0 26 12 4h7L7 26zm10 0L22 4h7L17 26zm10 0 8-15h7l-8 15z"/></svg>
-<strong>Saturday Labs</strong>
+<a class="brand" href="#overview">Saturday Labs</a>
 <div id="workspace" aria-label="Workspace" role="navigation">
-<a href="#games">Games</a><a href="#models">Models</a><a href="#data">Features</a><a href="#train">Train &amp; evaluate</a>
-<a href="#paper">Paper trading</a>
+<a href="#overview">Overview</a><a href="#games">Games</a><a href="#models">Models</a><a href="#data">Data</a><a href="#paper">Experiments</a>
 </div>
-<button id="notes" class="right">Catalog notes ↗</button>
-<button class="primary" id="savedModels">Saved models</button>
+<span id="appMode" class="right" aria-live="polite"></span>
 <button id="feedStatus" aria-haspopup="dialog">Feed status</button>
 </div></header>
 <main class="wrap">
+<div id="overview" hidden></div>
 <div id="models" hidden>
-<div class="row headline"><h1>Model explorer</h1><span id="count"></span></div>
-<nav aria-label="Prediction task"></nav>
+<div class="row headline"><div><h1>Models</h1><p>Compare evaluations, inspect model behavior and train a model.</p></div><a class="primary right" href="#train">New model</a></div>
+<div class="section-nav" aria-label="Model views"><a href="#models" aria-current="page">Catalog</a><a href="#library">Saved models</a><a href="#train">Training runs</a><button id="notes">Catalog notes</button></div>
+<div class="row catalog-heading"><h2>Model catalog</h2><span id="count"></span></div>
+<nav aria-label="Prediction task" id="taskNav"></nav>
 <p id="metricHelp"></p>
 <div class="row filters" id="filters"></div>
 <div id="csvStatus" role="status"></div>
@@ -39,7 +40,9 @@
 </div>
 <section id="details" aria-label="Run inspector" tabindex="-1"></section>
 </div>
+<div id="library" hidden></div>
 <div id="data" hidden></div>
+<div id="recordings" hidden></div>
 <div id="games" hidden></div>
 <div id="train" hidden></div>
 <div id="paper" hidden></div>
