@@ -64,6 +64,10 @@ def test_season_dispatch_gives_each_open_game_one_worker():
     plans = _plans()
     assert [p["recording"] for p in plans] == ["2026-12-19-401", "2026-12-19-402"]
     add_to_season(store, plans)
+    writes = store.generation
+    # Re-running the season reserves nothing new and writes nothing.
+    assert add_to_season(store, plans) == json.loads(json.dumps(plans))
+    assert store.generation == writes + 1
     # Overlapping single-game captures are allowed; a whole slate is not.
     slate = {k: v for k, v in plans[0].items() if k != "game_id"}
     with pytest.raises(ValueError, match="overlaps"):

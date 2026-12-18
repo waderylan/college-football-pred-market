@@ -59,36 +59,47 @@ def _immutable(store, key, data):
             raise ValueError("Immutable capture object conflict") from None
 
 
-def reserve_plan(store, plan):
-    """Reserve gross usage once per slate against the dedicated project allowance."""
+def _entry(plan):
     limits = dry_run(plan)
+    entry = {
+        "sha256": _sha(_json(plan)),
+        "gross_usd": str(
+            Decimal(limits["compute_estimate_usd"]) + CAPTURE_OVERHEAD_USD
+        ),
+        "start": limits["start"].isoformat(),
+        "end": (limits["end"] + timedelta(minutes=5)).isoformat(),
+    }
+    return limits["recording"], entry | (
+        {"game_id": plan["game_id"]} if "game_id" in plan else {}
+    )
+
+
+def reserve_plans(store, plans):
+    """Reserve gross usage for plans in one write against the project allowance."""
+    entries = [_entry(plan) for plan in plans]
     key = "postseason-allowance.json"
     for _ in range(4):
         state, generation = _read(store, key)
-        planned = state.get("slates", {})
-        entry = {
-            "sha256": _sha(_json(plan)),
-            "gross_usd": str(
-                Decimal(limits["compute_estimate_usd"]) + CAPTURE_OVERHEAD_USD
-            ),
-            "start": limits["start"].isoformat(),
-            "end": (limits["end"] + timedelta(minutes=5)).isoformat(),
-        }
-        existing = planned.get(limits["recording"])
-        if existing is not None:
-            if existing != entry:
-                raise ValueError("This slate already has a different reserved window")
+        planned = dict(state.get("slates", {}))
+        for recording, entry in entries:
+            existing = planned.get(recording)
+            if existing is not None:
+                if existing != entry:
+                    raise ValueError(
+                        "This slate already has a different reserved window"
+                    )
+                continue
+            # A whole-slate capture owns its window; single-game captures may overlap.
+            if any(
+                entry["start"] < row["end"]
+                and row["start"] < entry["end"]
+                and not ("game_id" in entry and "game_id" in row)
+                for row in planned.values()
+            ):
+                raise ValueError("This capture window overlaps a reserved slate")
+            planned[recording] = entry
+        if planned == state.get("slates", {}) and state:
             return state
-        # A whole-slate capture owns its window; single-game captures may overlap.
-        entry |= {"game_id": plan["game_id"]} if "game_id" in plan else {}
-        if any(
-            entry["start"] < row["end"]
-            and row["start"] < entry["end"]
-            and not ("game_id" in entry and "game_id" in row)
-            for row in planned.values()
-        ):
-            raise ValueError("This capture window overlaps a reserved slate")
-        planned[limits["recording"]] = entry
         gross = sum(
             (Decimal(row["gross_usd"]) for row in planned.values()),
             SHARED_OVERHEAD_USD,
@@ -102,6 +113,10 @@ def reserve_plan(store, plan):
             continue
         return result
     raise ValueError("Postseason allowance changed concurrently")
+
+
+def reserve_plan(store, plan):
+    return reserve_plans(store, [plan])
 
 
 def require_reserved_plan(store, plan):
@@ -485,8 +500,7 @@ def run_season(store, execution, attempt, record, *, now=utc_now):
 
 def add_to_season(store, new_plans):
     """Reserve each new plan, then publish the season list with it."""
-    for plan in new_plans:
-        reserve_plan(store, plan)
+    reserve_plans(store, new_plans)
     for _ in range(4):
         state, generation = _read(store, season_key())
         known = {plan["recording"] for plan in state.get("plans", [])}
